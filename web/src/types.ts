@@ -154,7 +154,6 @@ export interface Status {
     day: string;
     dayType: string;
   };
-  room: RoomState;
   relationship: Relationship;
   pricing: CostPolicy;
   usage: UsageDay;

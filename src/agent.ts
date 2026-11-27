@@ -8,7 +8,6 @@ import { buildNow, buildSystem } from "./persona.js";
 import { getRhythm, isQuietHours, rhythmPrompt } from "./rhythm.js";
 import { loadLife } from "./life.js";
 import { loadMood, saveMood, applyMood, heuristicMood, moodDeltaFromJson } from "./mood.js";
-import { loadRoom, roomAction, roomActionForOwnTime } from "./room.js";
 import { loadRelationship, saveRelationship, updateStreak } from "./relationship.js";
 import { loadReminders, pendingReminders } from "./care.js";
 import { listStickers, ensureStickers, findSticker } from "./stickers.js";
@@ -246,7 +245,6 @@ export class ChatAgent {
       const relationship = loadRelationship(paths, config);
       const rhythm = getRhythm(config, loadLife(paths), now);
       const mood = loadMood(paths, config);
-      const room = loadRoom(paths);
       const reminders = pendingReminders(paths);
       // 补跑时 now 是原计划的时刻：别让她看到那之后才发生的事。
       const todaySummary = timelineSummary(paths, config, day, 14, now);
@@ -260,7 +258,6 @@ export class ChatAgent {
         memory: memory.prompt(),
         relationship,
         yesterdaySummary: yesterdayDigest(paths, config),
-        room,
         persona: this.ctx.persona,
       });
       const nowBlock = buildNow({
@@ -269,7 +266,6 @@ export class ChatAgent {
         now,
         rhythm: rhythmPrompt(rhythm, config),
         mood,
-        room,
         todaySummary,
         reminders,
         relationship,
@@ -445,7 +441,6 @@ export class ChatAgent {
       const relationship = loadRelationship(paths, config);
       const rhythm = getRhythm(config, loadLife(paths), now);
       const mood = loadMood(paths, config);
-      const room = loadRoom(paths);
       const reminders = pendingReminders(paths);
       const todaySummary = timelineSummary(paths, config, day);
       const recalls = memory.recall("最近 自己 想做的事 笔记", 3);
@@ -457,7 +452,6 @@ export class ChatAgent {
         memory: memory.prompt(),
         relationship,
         yesterdaySummary: yesterdayDigest(paths, config),
-        room,
         persona: this.ctx.persona,
       });
       const nowBlock = buildNow({
@@ -466,7 +460,6 @@ export class ChatAgent {
         now,
         rhythm: rhythmPrompt(rhythm, config),
         mood,
-        room,
         todaySummary,
         reminders,
         relationship,
@@ -540,13 +533,6 @@ ${body}` },
       });
 
       const summary = cleanReply(result.content).slice(0, 1200) || "在房间里坐了一会儿，什么也没做。";
-      // 她没主动 room_do 的话，房间也要跟着她刚做过的事变一下。
-      if (!result.toolCalls.some((call) => call.name === "room_do")) {
-        const action = roomActionForOwnTime(result.toolCalls.map((call) => call.name));
-        const nextRoom = roomAction(paths, action);
-        appendTimeline(paths, config, { kind: "room", text: nextRoom.status, ts: now, meta: { from: "own" } });
-        this.onChange();
-      }
       appendOwnLog(paths, config, summary, now);
       const shares = outbox.filter((item) => item.kind === "text").map((item) => item.text.trim()).filter(Boolean);
       const nextMood = applyMood(loadMood(paths, config), { ...heuristicMood(summary), source: "own" }, config);

@@ -231,7 +231,7 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
           <div className="text-[12px] text-ink">{data.status.rhythm.label}</div>
           <div className="mt-1 text-[9.5px] text-ink-faint">{data.status.rhythm.status}</div>
           <div className="mt-2 text-[9.5px] text-ink-faint">
-            {data.status.busy ? "正在想" : "安静着"} · {data.status.room.status}
+            {data.status.busy ? "正在想" : "安静着"}
           </div>
         </Card>
 

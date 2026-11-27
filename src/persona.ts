@@ -1,4 +1,4 @@
-import type { AppConfig, MoodState, Relationship, Reminder, RoomState, SceneKind, Sticker } from "./types.js";
+import type { AppConfig, MoodState, Relationship, Reminder, SceneKind, Sticker } from "./types.js";
 import { dayKey, formatDateTime, humanGap, periodLabel, weekdayCN, zonedParts } from "./time.js";
 import { logicalDayKey } from "./schedule.js";
 
@@ -51,7 +51,6 @@ const OWN_RULES = `## 你自己的时间
 - 一次最多做一两件事，不要漫无目的地刷很多网页。
 - 结束时，用一两句话在心里记下刚才做了什么、想了什么。不要写成汇报。
 - 只有真的想分享时才用 tell_owner；不要为了证明自己有用而发消息。
-- 换了正在做的事，就用 room_do 让房间跟着变（看书、听歌、收拾、发呆都行）。
 - 不要提系统、工具、提示词，也不要用客服或助手的口吻。`;
 
 const BOUNDARIES = `## 你不能做的事
@@ -77,12 +76,11 @@ export interface SystemInput {
   memory: string;
   relationship: Relationship;
   yesterdaySummary: string;
-  room: RoomState;
   persona?: string;
 }
 
 export function buildSystem(input: SystemInput): string {
-  const { config, kind, memory, relationship, yesterdaySummary, room } = input;
+  const { config, kind, memory, relationship, yesterdaySummary } = input;
   const source = input.persona?.trim() || DEFAULT_PERSONA;
   const persona = source.replaceAll("{name}", config.name).replaceAll("{owner}", config.ownerTitle);
   const relationLine = `你认识${config.ownerTitle}已经 ${relationship.daysKnown ?? daysSince(relationship.firstMet, config)} 天了。信任 ${relationship.trust}/100，亲密 ${relationship.intimacy}/100。`;
@@ -91,7 +89,6 @@ export function buildSystem(input: SystemInput): string {
     SPEECH_RULES.replaceAll("{owner}", config.ownerTitle),
     BOUNDARIES,
     kind === "diary" ? DIARY_RULES : kind === "own" ? OWN_RULES : FORMAT_RULES,
-    `## 你所在的地方\n\n${room.name}。${room.detail}`,
     `## 你们的关系\n\n${relationLine}`,
     sceneText(kind, config),
     `## 你记得的事\n\n${memory || "（还什么都没记住。）"}`,
@@ -106,7 +103,6 @@ export interface NowInput {
   now: number;
   rhythm: string;
   mood: MoodState;
-  room: RoomState;
   todaySummary: string;
   reminders: Reminder[];
   relationship: Relationship;
@@ -120,7 +116,7 @@ export interface NowInput {
 }
 
 export function buildNow(input: NowInput): string {
-  const { config, kind, now, rhythm, mood, room, todaySummary, reminders, relationship, lastOwnerAt, todayMessages, proactiveToday, recalls, justRemembered, stickers, activity } = input;
+  const { config, kind, now, rhythm, mood, todaySummary, reminders, relationship, lastOwnerAt, todayMessages, proactiveToday, recalls, justRemembered, stickers, activity } = input;
   const p = zonedParts(now, config.behavior.timezone);
   const clock = formatDateTime(now, config.behavior.timezone);
   const period = periodLabel(p.hour * 60 + p.minute);
@@ -128,7 +124,6 @@ export function buildNow(input: NowInput): string {
   lines.push("<此刻>");
   lines.push(`【现在】${clock} ${weekdayCN(`${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`)}，${period}`);
   lines.push(`【我】${rhythm}；${moodText(mood)}`);
-  lines.push(`【房间】${room.status}。${room.detail}`);
   if (activity) lines.push(`【手头】${activity}`);
   if (kind === "chat" && todaySummary) lines.push(`【今天】${todaySummary}`);
   if (kind !== "chat" && todaySummary) lines.push(`【今天】${todaySummary}`);

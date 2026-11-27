@@ -2,7 +2,6 @@ import type { AppConfig } from "./types.js";
 import type { Paths } from "./config.js";
 import { loadMood, decay, moodLabel } from "./mood.js";
 import { getRhythm } from "./rhythm.js";
-import { loadRoom } from "./room.js";
 import { loadRelationship } from "./relationship.js";
 import { loadLife } from "./life.js";
 import { costPolicy } from "./pricing.js";
@@ -27,7 +26,6 @@ export function buildStatus(input: {
   const life = loadLife(paths);
   const rhythm = getRhythm(config, life, now);
   const mood = decay(loadMood(paths, config), config, now);
-  const room = loadRoom(paths);
   const relationship = loadRelationship(paths, config);
   const usage = todayUsage(paths, config);
   const ownState = loadOwn(paths);
@@ -54,7 +52,6 @@ export function buildStatus(input: {
       day: rhythm.day,
       dayType: rhythm.dayType,
     },
-    room,
     relationship,
     pricing: costPolicy(config, usage, now),
     usage,
@@ -62,7 +59,7 @@ export function buildStatus(input: {
     proactiveToday: todayProactiveCount(paths, config),
     lastOwnerAt: lastOwnerMessageAt(paths, config),
     lastMessageAt: lastAssistantMessageAt(paths, config),
-    activity: own.active ? own.label : recentOwnResult(ownState, now) || room.status,
+    activity: own.active ? own.label : recentOwnResult(ownState, now) || "做自己的事",
     provider: providerSnapshot(),
     network: { available: localNetworkAvailable() },
     lastChatError: lastChatError ?? undefined,

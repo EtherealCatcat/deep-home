@@ -5,7 +5,6 @@ import type { ServerEvent } from "./events.js";
 import type { ToolContext } from "./tools.js";
 import { buildSystem } from "./persona.js";
 import { loadLife, saveLife } from "./life.js";
-import { loadRoom } from "./room.js";
 import { loadRelationship, bumpRelationship } from "./relationship.js";
 import { pendingReminders, remindersText } from "./care.js";
 import { dayTranscriptBetween } from "./chat.js";
@@ -153,7 +152,6 @@ export async function writeDiary(target: DiaryTarget, ctx: DiaryContext): Promis
     memory: memory.prompt(),
     relationship,
     yesterdaySummary: "",
-    room: loadRoom(paths),
     persona,
   });
   const reminders = pendingReminders(paths);

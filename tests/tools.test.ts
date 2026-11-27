@@ -5,7 +5,7 @@ import path from "node:path";
 import { DEFAULT_CONFIG, ensureLayout, paths } from "../src/config.js";
 import type { MemoryStore } from "../src/memory.js";
 import type { ToolContext } from "../src/tools.js";
-import { runTool } from "../src/tools.js";
+import { runTool, toolsForScene } from "../src/tools.js";
 import { readTimeline } from "../src/timeline.js";
 import { logicalDayKey } from "../src/schedule.js";
 import type { TimelineEvent } from "../src/types.js";
@@ -43,6 +43,16 @@ function context(overrides: Partial<ToolContext> = {}): ToolContext {
 
 afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("room tools", () => {
+  it("are gone from every scene", () => {
+    for (const scene of ["chat", "own", "diary"] as const) {
+      const names = toolsForScene(scene).map((tool) => tool.name);
+      expect(names).not.toContain("room_look");
+      expect(names).not.toContain("room_do");
+    }
+  });
 });
 
 describe("tell_owner", () => {

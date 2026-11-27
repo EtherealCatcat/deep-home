@@ -9,7 +9,6 @@ import { getSchedule, quietEndsAt, scheduleDayKey } from "./schedule.js";
 import { costPolicy } from "./pricing.js";
 import { todayUsage } from "./usage.js";
 import { loadMood } from "./mood.js";
-import { loadRoom, roomAction, roomIsStale } from "./room.js";
 import { dueReminders, markReminderDone } from "./care.js";
 import { diaryTarget, diaryTargetForDay, ensureDiarySlot, writeDiary } from "./diary.js";
 import { consolidateMemory, hasInbox } from "./consolidate.js";
@@ -183,7 +182,6 @@ export class Scheduler {
 
     // 先把昨晚/静默期记下的话补发掉，再考虑新的自己的时间；两条主动消息不要同一分钟抢着说。
     const flushed = pending || !providerOk ? 0 : await this.flushPendingShares(now, rhythm);
-    this.maybeDecayRoom(now);
 
     policy = costPolicy(config, todayUsage(paths, config), now);
     if (!pending && providerOk && flushed === 0 && policy.allowProactive && !agent.busy) {
@@ -583,23 +581,6 @@ export class Scheduler {
     return send.length;
   }
 
-  /** 房间太久没动静，就回落成中性的“在书桌前发呆”。 */
-  private maybeDecayRoom(now: number): void {
-    const { config, paths } = this.ctx;
-    const own = loadOwn(paths);
-    if (own.activeUntil > now) return;
-    const room = loadRoom(paths);
-    if (!roomIsStale(room, now)) return;
-    if (room.status === "在书桌前发呆") return;
-    const next = roomAction(paths, "发呆");
-    appendTimeline(paths, config, {
-      kind: "room",
-      text: `${next.status}（安静了一阵）`,
-      meta: { from: "decay" },
-    });
-    this.ctx.onChange();
-  }
-
   private async fireReminders(now: number, rhythm: ReturnType<typeof getRhythm>): Promise<void> {
     const { config, paths, agent } = this.ctx;
     const due = dueReminders(paths, config, rhythm, now);
@@ -672,10 +653,9 @@ export class Scheduler {
       return;
     }
 
-    const room = loadRoom(paths);
     const nudge = [
       `现在是 ${formatClock(now, config.behavior.timezone)}。${config.ownerTitle}已经 ${humanGap(silenceMs)} 没和你说话了。`,
-      `你醒着，手头在${room.status}。你想主动和他说句话。`,
+      `你醒着，想主动和他说句话。`,
       "可以分享你刚想到的、看到的，或者只是问一句；不要问「在吗」，不要解释你在主动，也不要提系统。",
       "如果不想说，写（不回）。",
     ].join("\n");

@@ -5,7 +5,6 @@ import type { Paths } from "./config.js";
 import type { MemoryStore } from "./memory.js";
 import { addReminder, markReminderDone, parseDue, pendingReminders, remindersText } from "./care.js";
 import { readDiary } from "./diaryStore.js";
-import { loadRoom, roomAction, roomLook } from "./room.js";
 import { findSticker, listStickers } from "./stickers.js";
 import { appendTimeline } from "./timeline.js";
 import { appendNote, readNotes, rssRead, webRead, webSearch, wrapUntrusted } from "./web.js";
@@ -106,33 +105,6 @@ const TOOLS: ToolDefinition[] = [
     run(ctx, args) {
       const count = ctx.memory.forget(str(args, "query"));
       return count ? `忘掉了 ${count} 条。` : "没有找到要忘的那条。";
-    },
-  },
-  {
-    name: "room_look",
-    description: "看看自己现在在房间里做什么。",
-    scenes: ["chat", "own", "diary"],
-    parameters: { type: "object", properties: {}, additionalProperties: false },
-    run(ctx) {
-      return roomLook(loadRoom(ctx.paths));
-    },
-  },
-  {
-    name: "room_do",
-    description: "在房间里做点事：看书、泡茶、躺下、听歌、发呆、看鱼、开窗、关灯、收拾、洗澡、吃饭、睡觉。",
-    scenes: ["chat", "own", "diary"],
-    parameters: {
-      type: "object",
-      properties: { action: { type: "string", description: "要做的事，两个字的动作。" } },
-      required: ["action"],
-      additionalProperties: false,
-    },
-    run(ctx, args) {
-      const action = str(args, "action");
-      if (!action) return "还没想好要做什么。";
-      const room = roomAction(ctx.paths, action);
-      appendTimeline(ctx.paths, ctx.config, { kind: "room", text: room.status, ts: ctx.now });
-      return roomLook(room);
     },
   },
   {

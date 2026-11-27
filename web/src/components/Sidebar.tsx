@@ -7,7 +7,6 @@ import {
   Settings2,
   Sprout,
   Sun,
-  Waves,
   type LucideIcon,
 } from "lucide-react";
 import type { Page, Status } from "../types";
@@ -86,17 +85,6 @@ export function Sidebar({
       </nav>
 
       <div className="mt-auto space-y-3 pt-6">
-        <div className="paper-inset px-3 py-2.5">
-          <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-            <Waves className="h-3 w-3" />
-            房间
-          </div>
-          <div className="truncate text-[12px] text-ink-soft">{status?.room.status ?? "在书桌前"}</div>
-          <div className="mt-0.5 truncate text-[10.5px] text-ink-faint">
-            {status?.room.detail ?? "台灯亮着"}
-          </div>
-        </div>
-
         <div className="flex items-center justify-between px-1 text-[10.5px] text-ink-faint">
           <span className="inline-flex items-center gap-1.5">
             <span

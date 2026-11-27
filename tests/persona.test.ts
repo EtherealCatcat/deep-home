@@ -5,16 +5,13 @@ import { defaultRelationship } from "../src/relationship.js";
 
 const config = structuredClone(DEFAULT_CONFIG);
 const now = new Date("2026-11-18T12:00:00+08:00").getTime();
-const room = { name: "大肥鱼的家", status: "窝在床上看书", detail: "书摊在膝盖上。", updatedAt: now };
-
-function input(activity?: string) {
+function input(activity?: string, kind: "chat" | "own" = "chat") {
   return {
     config,
-    kind: "chat" as const,
+    kind,
     now,
     rhythm: "醒着",
     mood: { base: 60, dims: {}, updatedAt: now, history: [] },
-    room,
     todaySummary: "",
     reminders: [],
     relationship: defaultRelationship(config),
@@ -34,7 +31,10 @@ describe("chat prompt", () => {
     expect(buildNow(input())).not.toContain("【手头】");
   });
 
-  it("tells her to let the room follow what she does", () => {
-    expect(buildSystem({ config, kind: "own", memory: "", relationship: defaultRelationship(config), yesterdaySummary: "", room, persona: "" })).toContain("用 room_do 让房间跟着变");
+  it("no longer tells her the room follows what she does", () => {
+    const system = buildSystem({ config, kind: "own", memory: "", relationship: defaultRelationship(config), yesterdaySummary: "", persona: "" });
+    expect(system).not.toContain("room_do");
+    expect(system).not.toContain("## 你所在的地方");
+    expect(buildNow(input(undefined, "own"))).not.toContain("【房间】");
   });
 });

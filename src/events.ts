@@ -1,4 +1,4 @@
-import type { ChatMessage, MoodState, Relationship, RoomState, TimelineEvent, UsageDay } from "./types.js";
+import type { ChatMessage, MoodState, Relationship, TimelineEvent, UsageDay } from "./types.js";
 import type { CostPolicy } from "./pricing.js";
 import type { Phase } from "./rhythm.js";
 import type { ChatError, ProviderSnapshot } from "./provider.js";
@@ -25,7 +25,6 @@ export interface StatusSnapshot {
     day: string;
     dayType: string;
   };
-  room: RoomState;
   relationship: Relationship;
   pricing: CostPolicy;
   usage: UsageDay;

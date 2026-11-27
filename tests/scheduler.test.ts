@@ -8,7 +8,6 @@ import type { ChatAgent } from "../src/agent.js";
 import type { MemoryStore } from "../src/memory.js";
 import { Scheduler } from "../src/scheduler.js";
 import { defaultOwnTimeState, loadOwn, queueShare, saveOwn } from "../src/own.js";
-import { roomAction, roomIsStale } from "../src/room.js";
 import { appendTimeline, readTimeline } from "../src/timeline.js";
 import { dayKey } from "../src/time.js";
 
@@ -106,22 +105,6 @@ describe("scheduler sharing queue", () => {
 
     expect(say).not.toHaveBeenCalled();
     expect(loadOwn(p).pendingShares).toHaveLength(0);
-  });
-});
-
-describe("room decay", () => {
-  it("falls back to a neutral room after six quiet hours", () => {
-    const { p, scheduler } = setup();
-    const room = roomAction(p, "看书");
-    expect(roomIsStale(room, now + 5 * 60 * 60_000)).toBe(false);
-    const stale = { ...room, updatedAt: now - 7 * 60 * 60_000 };
-    fs.writeFileSync(`${p.state}/room.json`, JSON.stringify(stale));
-
-    (scheduler as unknown as { maybeDecayRoom: (now: number) => void }).maybeDecayRoom(now);
-
-    const after = JSON.parse(fs.readFileSync(`${p.state}/room.json`, "utf8"));
-    expect(after.status).toBe("在书桌前发呆");
-    expect(readTimeline(p, today).some((event) => event.kind === "room" && event.text.includes("安静了一阵"))).toBe(true);
   });
 });
 
