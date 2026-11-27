@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { API_BASE, api, assetUrl, isTauri } from "./api";
+import { resolveTrayMode } from "./tray";
 import { initNotifications, notifyDiary, notifyMessage, setCharacterName, setNotificationsEnabled } from "./notify";
 import { AvatarContext, DEFAULT_AVATAR } from "./avatar";
 import type { ChatMessage, Page, ServerEvent, Status } from "./types";
@@ -97,6 +98,8 @@ export default function App() {
     if (status?.name) setCharacterName(status.name);
   }, [status?.name]);
 
+  const trayMode = resolveTrayMode(status);
+
   useEffect(() => {
     if (!isTauri() || !status) return;
     void import("@tauri-apps/api/core")
@@ -105,10 +108,11 @@ export default function App() {
           unread: status.unread,
           own: status.own?.unread ?? 0,
           label: status.own?.lastResult ?? "",
+          mode: trayMode,
         }),
       )
       .catch(() => undefined);
-  }, [status?.unread, status?.own?.unread, status?.own?.lastResult]);
+  }, [status?.unread, status?.own?.unread, status?.own?.lastResult, trayMode]);
 
   useEffect(() => {
     if (!isTauri()) return;

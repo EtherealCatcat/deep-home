@@ -97,13 +97,76 @@ struct ServerState {
   child: Mutex<Option<Child>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrayMode {
+  Normal,
+  Badge,
+  Asleep,
+  Offline,
+  BadgeAsleep,
+  BadgeOffline,
+}
+
+impl TrayMode {
+  fn parse(mode: Option<&str>) -> Self {
+    match mode {
+      Some("badge") => Self::Badge,
+      Some("asleep") => Self::Asleep,
+      Some("offline") => Self::Offline,
+      Some("badge-asleep") => Self::BadgeAsleep,
+      Some("badge-offline") => Self::BadgeOffline,
+      _ => Self::Normal,
+    }
+  }
+
+  fn icon(self, icons: &TrayIcons) -> Image<'static> {
+    match self {
+      Self::Normal => icons.normal.clone(),
+      Self::Badge => icons.badge.clone(),
+      Self::Asleep => icons.asleep.clone(),
+      Self::Offline => icons.offline.clone(),
+      Self::BadgeAsleep => icons.badge_asleep.clone(),
+      Self::BadgeOffline => icons.badge_offline.clone(),
+    }
+  }
+}
+
+struct TrayIcons {
+  normal: Image<'static>,
+  badge: Image<'static>,
+  asleep: Image<'static>,
+  offline: Image<'static>,
+  badge_asleep: Image<'static>,
+  badge_offline: Image<'static>,
+}
+
+impl TrayIcons {
+  fn load() -> tauri::Result<Self> {
+    Ok(Self {
+      normal: Image::from_bytes(TRAY_TEMPLATE)?,
+      badge: Image::from_bytes(TRAY_BADGE)?,
+      asleep: Image::from_bytes(TRAY_ASLEEP)?,
+      offline: Image::from_bytes(TRAY_OFFLINE)?,
+      badge_asleep: Image::from_bytes(TRAY_BADGE_ASLEEP)?,
+      badge_offline: Image::from_bytes(TRAY_BADGE_OFFLINE)?,
+    })
+  }
+}
+
 struct TrayState {
   _tray: Mutex<Option<TrayIcon<Wry>>>,
   msg_item: MenuItem<Wry>,
   own_item: MenuItem<Wry>,
+  icons: TrayIcons,
+  last_mode: Mutex<TrayMode>,
 }
 
 const TRAY_TEMPLATE: &[u8] = include_bytes!("../tray-icons/dark/template.png");
+const TRAY_ASLEEP: &[u8] = include_bytes!("../tray-icons/states/asleep.png");
+const TRAY_BADGE: &[u8] = include_bytes!("../tray-icons/states/badge.png");
+const TRAY_OFFLINE: &[u8] = include_bytes!("../tray-icons/states/offline.png");
+const TRAY_BADGE_ASLEEP: &[u8] = include_bytes!("../tray-icons/states/badge-asleep.png");
+const TRAY_BADGE_OFFLINE: &[u8] = include_bytes!("../tray-icons/states/badge-offline.png");
 
 fn show_main(app: &AppHandle, page: Option<&str>) {
   if let Some(window) = app.get_webview_window("main") {
@@ -139,7 +202,7 @@ fn focus_main(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn update_tray(app: AppHandle, unread: u32, own: u32, label: String) {
+fn update_tray(app: AppHandle, unread: u32, own: u32, label: String, mode: Option<String>) {
   if let Some(state) = app.try_state::<TrayState>() {
     let msg_text = if unread > 0 {
       format!("{unread} 条新消息")
@@ -164,6 +227,23 @@ fn update_tray(app: AppHandle, unread: u32, own: u32, label: String) {
       "暂无新活动".to_string()
     };
     let _ = state.own_item.set_text(own_text);
+
+    let target = TrayMode::parse(mode.as_deref());
+    let mut last_mode = match state.last_mode.lock() {
+      Ok(guard) => guard,
+      Err(_) => return,
+    };
+    if *last_mode == target {
+      return;
+    }
+    let icon = target.icon(&state.icons);
+    if let Ok(tray) = state._tray.lock() {
+      if let Some(tray) = tray.as_ref() {
+        if tray.set_icon_with_as_template(Some(icon), true).is_ok() {
+          *last_mode = target;
+        }
+      }
+    }
   }
 }
 
@@ -304,8 +384,9 @@ pub fn run() {
         &quit_item,
       ];
       let menu = Menu::with_items(app, &items)?;
+      let tray_icons = TrayIcons::load()?;
       let tray = TrayIconBuilder::with_id("main")
-        .icon(Image::from_bytes(TRAY_TEMPLATE)?)
+        .icon(tray_icons.normal.clone())
         .icon_as_template(true)
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -315,6 +396,8 @@ pub fn run() {
         _tray: Mutex::new(Some(tray)),
         msg_item,
         own_item,
+        icons: tray_icons,
+        last_mode: Mutex::new(TrayMode::Normal),
       });
 
       let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -386,4 +469,25 @@ pub fn run() {
       }
       _ => {}
     });
+}
+
+#[cfg(test)]
+mod tray_icon_tests {
+  use super::*;
+
+  #[test]
+  fn all_tray_icons_decode_at_44px() {
+    let icons = TrayIcons::load().expect("tray icons should decode");
+    for icon in [
+      icons.normal,
+      icons.badge,
+      icons.asleep,
+      icons.offline,
+      icons.badge_asleep,
+      icons.badge_offline,
+    ] {
+      assert_eq!(icon.width(), 44);
+      assert_eq!(icon.height(), 44);
+    }
+  }
 }

@@ -11,6 +11,7 @@ import { lastAssistantMessageAt, lastOwnerMessageAt, todayMessageCount, todayPro
 import type { StatusSnapshot } from "./events.js";
 import { loadOwn, ownStateSnapshot, recentOwnResult } from "./own.js";
 import { providerSnapshot, type ChatError } from "./provider.js";
+import { localNetworkAvailable } from "./network.js";
 
 export function buildStatus(input: {
   config: AppConfig;
@@ -63,6 +64,7 @@ export function buildStatus(input: {
     lastMessageAt: lastAssistantMessageAt(paths, config),
     activity: own.active ? own.label : recentOwnResult(ownState, now) || room.status,
     provider: providerSnapshot(),
+    network: { available: localNetworkAvailable() },
     lastChatError: lastChatError ?? undefined,
     own,
   };

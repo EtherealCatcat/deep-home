@@ -164,6 +164,7 @@ export interface Status {
   lastMessageAt: number;
   activity: string;
   provider: ProviderSnapshot;
+  network: { available: boolean };
   lastChatError?: ChatError;
   own: {
     enabled: boolean;

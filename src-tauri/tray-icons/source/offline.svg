@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="44" height="44" fill="currentColor">
+  <!-- macOS Menu Bar Template Icon - Offline / Disconnected (SF Symbols Slash Style) -->
+  <mask id="slash-mask">
+    <rect width="24" height="24" fill="white" />
+    <!-- Negative-space clearance slot around the slash -->
+    <line x1="4.2" y1="4.2" x2="19.8" y2="19.8" stroke="black" stroke-width="4.4" stroke-linecap="round" />
+  </mask>
+
+  <!-- Fish Body with Eye Cutout, sliced by slash mask -->
+  <path fill-rule="evenodd" clip-rule="evenodd" mask="url(#slash-mask)" d="
+    M 10.92 7.62 C 10.92 6.90, 11.16 5.58, 11.88 5.46 C 12.48 5.34, 12.96 5.94, 13.44 6.90 C 16.08 7.38, 18.96 8.82, 21.48 11.82 C 22.08 12.54, 22.08 13.26, 21.60 13.98 C 20.52 15.54, 17.88 17.58, 14.16 18.54 C 11.28 18.54, 9.12 17.94, 7.80 16.98 C 5.76 18.06, 3.72 18.66, 2.40 17.94 C 1.92 17.34, 2.04 16.14, 2.64 15.42 C 3.24 14.34, 3.96 13.62, 4.08 12.90 C 3.96 12.18, 3.24 11.46, 2.64 10.38 C 2.04 9.66, 1.92 8.46, 2.40 7.86 C 3.72 7.14, 5.76 7.74, 7.80 8.82 C 8.76 8.10, 9.96 7.74, 10.92 7.62 Z
+    M 18.35 10.35 A 1.45 1.45 0 1 0 18.35 13.25 A 1.45 1.45 0 1 0 18.35 10.35 Z
+  " />
+
+  <!-- The Diagonal Slash Line -->
+  <line x1="4.2" y1="4.2" x2="19.8" y2="19.8" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" />
+</svg>
