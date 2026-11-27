@@ -14,6 +14,7 @@ import { PersonaView } from "./components/PersonaView";
 import { GrowthView } from "./components/GrowthView";
 import { SettingsView } from "./components/SettingsView";
 import { DebugView } from "./components/DebugView";
+import { ChangelogDialog } from "./components/ChangelogDialog";
 
 type ToastKind = "info" | "error";
 
@@ -365,6 +366,8 @@ export default function App() {
           <DebugView showToast={showToast} />
         )}
       </main>
+
+      <ChangelogDialog enabled={Boolean(status && !status.setupRequired)} />
 
       {toast ? (
         <div
