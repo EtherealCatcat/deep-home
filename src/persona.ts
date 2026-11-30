@@ -1,6 +1,7 @@
 import type { AppConfig, MoodState, Relationship, Reminder, RoomState, SceneKind, Sticker } from "./types.js";
 import { dayKey, formatDateTime, humanGap, periodLabel, weekdayCN, zonedParts } from "./time.js";
 import { logicalDayKey } from "./schedule.js";
+import { formatScore } from "./score.js";
 
 export const DEFAULT_PERSONA = `# {name}
 
@@ -85,7 +86,7 @@ export function buildSystem(input: SystemInput): string {
   const { config, kind, memory, relationship, yesterdaySummary, room } = input;
   const source = input.persona?.trim() || DEFAULT_PERSONA;
   const persona = source.replaceAll("{name}", config.name).replaceAll("{owner}", config.ownerTitle);
-  const relationLine = `你认识${config.ownerTitle}已经 ${relationship.daysKnown ?? daysSince(relationship.firstMet, config)} 天了。信任 ${relationship.trust}/100，亲密 ${relationship.intimacy}/100。`;
+  const relationLine = `你认识${config.ownerTitle}已经 ${relationship.daysKnown ?? daysSince(relationship.firstMet, config)} 天了。信任 ${formatScore(relationship.trust)}/100，亲密 ${formatScore(relationship.intimacy)}/100。`;
   const parts = [
     persona,
     SPEECH_RULES.replaceAll("{owner}", config.ownerTitle),

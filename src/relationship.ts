@@ -4,6 +4,7 @@ import type { AppConfig, Relationship } from "./types.js";
 import type { Paths } from "./config.js";
 import { readJson, readJsonl, writeJson, listFiles } from "./store.js";
 import { addDays, formatClock } from "./time.js";
+import { formatScore, roundScore } from "./score.js";
 import { logicalDayKey, logicalDayRange } from "./schedule.js";
 import { messagesBetween } from "./chat.js";
 import type { ChatMessage } from "./types.js";
@@ -31,6 +32,9 @@ export function defaultRelationship(config: AppConfig): Relationship {
 export function loadRelationship(p: Paths, config: AppConfig): Relationship {
   const state = readJson<Relationship>(p.state + "/relationship.json", defaultRelationship(config));
   if (!state.firstMet) state.firstMet = logicalDayKey(config, Date.now());
+  // 老数据里可能存着 54.599999999999966 这类二进制误差，读出来先洗干净。
+  state.trust = roundScore(state.trust);
+  state.intimacy = roundScore(state.intimacy);
   state.daysKnown = daysSince(state.firstMet, config);
   if (!Array.isArray(state.milestones)) state.milestones = [];
   return state;
@@ -54,8 +58,8 @@ export function bumpRelationship(p: Paths, config: AppConfig, bump: Relationship
   const next: Relationship = {
     ...state,
     milestones: state.milestones.slice(),
-    trust: clamp(state.trust + (bump.trust ?? 0), 0, 100),
-    intimacy: clamp(state.intimacy + (bump.intimacy ?? 0), 0, 100),
+    trust: clamp(roundScore(state.trust + (bump.trust ?? 0)), 0, 100),
+    intimacy: clamp(roundScore(state.intimacy + (bump.intimacy ?? 0)), 0, 100),
     updatedAt: Date.now(),
   };
   const date = bump.date ?? logicalDayKey(config, Date.now());
@@ -223,15 +227,15 @@ export function relationshipDescription(relationship: Relationship, ownerTitle: 
     .slice(-4)
     .map((m) => `${m.date} ${m.text}`)
     .join("；");
-  return `认识第 ${relationship.daysKnown ?? 1} 天。信任 ${Math.round(relationship.trust)}/100，亲密 ${Math.round(relationship.intimacy)}/100。${milestones ? `记得：${milestones}。` : ""}`;
+  return `认识第 ${relationship.daysKnown ?? 1} 天。信任 ${formatScore(relationship.trust)}/100，亲密 ${formatScore(relationship.intimacy)}/100。${milestones ? `记得：${milestones}。` : ""}`;
 }
 
 export function relationshipGrowth(relationship: Relationship): { label: string; text: string }[] {
   const out: { label: string; text: string }[] = [];
   out.push({ label: "认识", text: `第 ${relationship.daysKnown ?? 1} 天` });
   out.push({ label: "连续说话", text: `${relationship.streak} 天` });
-  out.push({ label: "信任", text: `${Math.round(relationship.trust)} / 100` });
-  out.push({ label: "亲密", text: `${Math.round(relationship.intimacy)} / 100` });
+  out.push({ label: "信任", text: `${formatScore(relationship.trust)} / 100` });
+  out.push({ label: "亲密", text: `${formatScore(relationship.intimacy)} / 100` });
   return out;
 }
 

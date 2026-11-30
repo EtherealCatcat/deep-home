@@ -17,13 +17,18 @@ interface GrowthData {
   growth: { label: string; text: string }[];
 }
 
+function formatScore(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 function Meter({ label, value, tone }: { label: string; value: number; tone: "coral" | "sea" }) {
   const width = Math.max(0, Math.min(100, value));
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between">
         <span className="text-[10.5px] text-ink-soft">{label}</span>
-        <span className="font-mono text-[10px] text-ink-faint">{Math.round(value)}</span>
+        <span className="font-mono text-[10px] text-ink-faint">{formatScore(value)}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
         <div

@@ -5,6 +5,7 @@ import path from "node:path";
 import { DEFAULT_CONFIG, ensureLayout, paths } from "../src/config.js";
 import type { Paths } from "../src/config.js";
 import { dayKey, zonedTimeToTs } from "../src/time.js";
+import { buildSystem } from "../src/persona.js";
 import { logicalDayKey } from "../src/schedule.js";
 import {
   addMilestone,
@@ -50,6 +51,38 @@ function texts(p: Paths): string[] {
 
 afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("relationship score rounding", () => {
+  it("does not accumulate floating point tails", () => {
+    const p = tempPaths();
+    for (let i = 0; i < 10; i += 1) bumpRelationship(p, config, { trust: 0.3 });
+    expect(loadRelationship(p, config).trust).toBe(53);
+  });
+
+  it("stores at most one decimal place", () => {
+    const p = tempPaths();
+    bumpRelationship(p, config, { trust: 0.37, intimacy: 1.44 });
+    const saved = JSON.parse(fs.readFileSync(path.join(p.state, "relationship.json"), "utf8"));
+    expect(saved.trust).toBe(50.4);
+    expect(saved.intimacy).toBe(31.4);
+  });
+
+  it("cleans old dirty values when loading", () => {
+    const p = tempPaths();
+    const raw = { ...defaultRelationship(config), trust: 54.599999999999966, intimacy: 39.09999999999998 };
+    fs.writeFileSync(path.join(p.state, "relationship.json"), JSON.stringify(raw));
+    const loaded = loadRelationship(p, config);
+    expect(loaded.trust).toBe(54.6);
+    expect(loaded.intimacy).toBe(39.1);
+  });
+
+  it("does not print long decimals in the system prompt", () => {
+    const relationship = { ...defaultRelationship(config), trust: 54.599999999999966, intimacy: 39.09999999999998 };
+    const system = buildSystem({ config, kind: "chat", memory: "", relationship, yesterdaySummary: "", room: { name: "大肥鱼的家", status: "在书桌前发呆", detail: "台灯亮着。", updatedAt: 0 }, persona: "" });
+    expect(system).toContain("信任 54.6/100，亲密 39.1/100");
+    expect(system).not.toMatch(/\d+\.\d{3,}/);
+  });
 });
 
 describe("relationship milestones", () => {
