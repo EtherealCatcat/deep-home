@@ -37,6 +37,7 @@ import { loadOwn, markOwnSeen, ownStateSnapshot, reconcileOwnAfterScheduleChange
 import { readOwnLog } from "./web.js";
 import { isAllowedOrigin, isLoopbackOrigin, isRequestOriginAllowed } from "./security.js";
 import { readDayBoundary, writeDayBoundary } from "./dayBoundary.js";
+import { startWakeWatcher, wakeStats } from "./wake.js";
 import { backupFile, exists, listFiles, readText, writeText } from "./store.js";
 import { formatClock, nextClockTs, weekdayCN } from "./time.js";
 import type { ServerEvent } from "./events.js";
@@ -44,6 +45,7 @@ import type { ServerEvent } from "./events.js";
 const root = dataRoot();
 const p = paths(root);
 ensureLayout(p);
+startWakeWatcher(p);
 
 // 旧数据还在用 05:00 的日界；应用现在写入作息逻辑日，读取同时兼容两边。
 if (readDayBoundary(p).mode === "legacy") {
@@ -582,6 +584,7 @@ app.get("/api/debug", async () => {
     lastTurn: agent.getDebug(),
     lastLlmError: getLastLLMFailure(),
     provider: providerSnapshot(),
+    wake: wakeStats(),
     config: maskConfig(config),
   };
 });

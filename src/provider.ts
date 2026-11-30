@@ -1,4 +1,5 @@
 import type { LLMError, LLMFailureKind } from "./llm.js";
+import { recentlyWoke } from "./wake.js";
 
 export type ProviderState = "ok" | "down" | "auth" | "rate" | "config";
 
@@ -156,6 +157,8 @@ export function noteProviderFailure(error: LLMError): void {
     at: now,
     attempts: error.attempts,
   };
+  // 睡眠和超时不是供应商的错：只留一条最近的记录，不进连续失败计数。
+  if (error.kind === "timeout" || error.kind === "sleep") return;
   if (error.kind === "auth") {
     state = "auth";
     consecutiveFailures = 0;
@@ -201,6 +204,8 @@ export function noteProviderProbe(ok: boolean, status?: number): void {
     return;
   }
   if (state === "down") {
+    // 刚睡醒的探活失败通常只是 Wi-Fi / DNS 还没恢复，别据此延长熔断。
+    if (recentlyWoke(now)) return;
     lastFailure = {
       kind: "probe",
       message: ok ? `模型服务探测失败（HTTP ${status ?? "?"}）。` : "探测不到模型服务。",

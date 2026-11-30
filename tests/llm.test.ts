@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../src/config.js";
 import { callLLM, getLastLLMFailure, LLMError } from "../src/llm.js";
-import { resetProviderHealth } from "../src/provider.js";
+import { providerSnapshot, resetProviderHealth } from "../src/provider.js";
+import { noteWake, resetWakeForTest } from "../src/wake.js";
 
 const config = structuredClone(DEFAULT_CONFIG);
 config.model.apiKey = "sk-test";
@@ -31,11 +32,13 @@ async function settle<T>(promise: Promise<T>): Promise<T | unknown> {
 beforeEach(() => {
   vi.useFakeTimers();
   resetProviderHealth();
+  resetWakeForTest();
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  resetWakeForTest();
 });
 
 describe("callLLM 失败分类与重试", () => {
@@ -158,5 +161,29 @@ describe("callLLM 供应商健康", () => {
     )) as { content: string };
     expect(forced.content).toBe("在呢。");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sleep interruption", () => {
+  it("classifies a wake abort as sleep and keeps the provider healthy", async () => {
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const promise = callLLM(config, [{ role: "user", content: "在吗" }]);
+    await vi.advanceTimersByTimeAsync(10);
+    noteWake();
+
+    const error = (await promise.catch((item: unknown) => item)) as LLMError;
+    expect(error).toBeInstanceOf(LLMError);
+    expect(error.kind).toBe("sleep");
+    expect(error.code).toBe("SLEPT");
+    expect(providerSnapshot().state).toBe("ok");
+    expect(providerSnapshot().consecutiveFailures).toBe(0);
+    expect(getLastLLMFailure()?.kind).toBe("sleep");
   });
 });

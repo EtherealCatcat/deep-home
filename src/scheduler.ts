@@ -105,9 +105,13 @@ export class Scheduler {
     let life = loadLife(paths);
     const gap = life.lastTick ? now - life.lastTick : 0;
 
+    let wakeOffline = false;
     if (gap > 3 * 60_000 && life.lastTick > 0) {
-      // Diagnostic only; wake gaps are noisy in the day view and are not life events.
+      // 刚睡醒先探一次：Wi-Fi/DNS 还没恢复时，别让 own、日记、整理一起各等两分钟。
       life.lastResumeGapAt = now;
+      const probe = await probeProviderReachable(config);
+      noteProviderProbe(probe.reachable, probe.status);
+      wakeOffline = !probe.reachable;
     }
     life.lastTick = now;
     saveLife(paths, life);
@@ -118,6 +122,12 @@ export class Scheduler {
 
     // 供应商故障时不发提醒也不写日记：提醒留在队列里，等恢复后再补。
     if (!agent.isHolding() && providerOk) await this.fireReminders(now, rhythm);
+
+    // 刚唤醒且网还没回来：这一轮除了本地提醒，什么都不跑。
+    if (wakeOffline) {
+      this.ctx.onChange();
+      return;
+    }
 
     // 自己的时间先跑：它可能决定这一轮要不要补跑，日记/整理也得等它落定。
     if (config.web.ownTimeEnabled && !agent.busy) {
@@ -371,8 +381,10 @@ export class Scheduler {
     if (isInfraFailure(result.errorKind)) {
       own.runsToday = Math.max(0, own.runsToday - 1);
       own.lastWindowKey = missedKey;
-      if (!localNetworkAvailable()) {
-        // 跑的时候网断了：用户侧问题，下一次联网补跑。
+      const probe = await probeProviderReachable(config);
+      if (!probe.reachable) {
+        noteProviderProbe(false);
+        // 跑的时候网断了：用户侧问题，下一次联网补跑，并在今天页留一条中性记录。
         own.pendingCatchUp = createPendingCatchUp({
           key: missedKey,
           plannedAt,
@@ -385,6 +397,11 @@ export class Scheduler {
               ? result.errorKind
               : "network",
           lastError: result.error || "网络没连上。",
+        });
+        appendTimeline(paths, config, {
+          kind: "own",
+          text: "这次没去成，等网好了补。",
+          ts: actualNow,
         });
       }
       // 供应商故障不补跑：只排下一窗口，不 markOwnEnd、不 unread、不写「没去成」。

@@ -23,7 +23,7 @@ export function catchUpBackoff(attempts: number): number {
 }
 
 export function isInfraFailure(kind?: string): boolean {
-  return kind === "network" || kind === "timeout" || kind === "rate" || kind === "server";
+  return kind === "network" || kind === "timeout" || kind === "rate" || kind === "server" || kind === "sleep";
 }
 
 function ownFile(p: Paths): string {
@@ -79,7 +79,7 @@ function normalizePendingCatchUp(value: unknown): PendingCatchUp | null {
   const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : plannedAt;
   const kind = raw.lastErrorKind;
   const lastErrorKind =
-    kind === "network" || kind === "timeout" || kind === "auth" || kind === "rate" || kind === "server" || kind === "unknown" || kind === "aborted"
+    kind === "network" || kind === "timeout" || kind === "auth" || kind === "rate" || kind === "server" || kind === "sleep" || kind === "unknown" || kind === "aborted"
       ? kind
       : undefined;
   const lastError = typeof raw.lastError === "string" ? raw.lastError.slice(0, 300) : undefined;

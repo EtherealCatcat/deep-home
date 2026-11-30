@@ -1,7 +1,8 @@
 import type { AppConfig, LLMMessage, LLMResult, LLMUsage, ToolCall } from "./types.js";
 import { acquireProviderCall, noteProviderFailure, releaseProviderCall, type ProviderTicket } from "./provider.js";
+import { getWakeSignal, noteSleepFailure, recentlyWoke } from "./wake.js";
 
-export type LLMFailureKind = "network" | "timeout" | "auth" | "rate" | "server" | "config" | "unknown";
+export type LLMFailureKind = "network" | "timeout" | "auth" | "rate" | "server" | "config" | "sleep" | "unknown";
 
 export interface LLMErrorOptions {
   status?: number;
@@ -294,7 +295,9 @@ async function requestLLM(
   let lastError: LLMError | null = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 120_000);
-    const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    const wakeSignal = getWakeSignal();
+    const signals = [options.signal, timeout, wakeSignal].filter((item): item is AbortSignal => Boolean(item));
+    const signal = AbortSignal.any(signals);
     try {
       const response = await fetch(endpoint(config.model.baseUrl), {
         method: "POST",
@@ -357,8 +360,26 @@ async function requestLLM(
         error.attempts = attempt;
         throw error;
       }
+      if (wakeSignal.aborted && !options.signal?.aborted) {
+        noteSleepFailure();
+        throw new LLMError("刚才电脑睡了，这条没发出去。", {
+          kind: "sleep",
+          code: "SLEPT",
+          attempts: attempt,
+          cause: error,
+        });
+      }
       if (error instanceof DOMException && error.name === "TimeoutError") {
         // 超时不重试：一次请求已经等满了 timeoutMs，重试只会让用户等更久。
+        if (recentlyWoke()) {
+          noteSleepFailure();
+          throw new LLMError("刚才电脑睡了，这条没发出去。", {
+            kind: "sleep",
+            code: "SLEPT",
+            attempts: attempt,
+            cause: error,
+          });
+        }
         throw new LLMError("模型响应超时。", {
           kind: "timeout",
           code: "TIMEOUT",

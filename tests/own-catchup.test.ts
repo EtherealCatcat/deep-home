@@ -153,8 +153,10 @@ describe("maybeOwnTime offline", () => {
   it("creates a pending window when the network drops mid-run", async () => {
     const { p, scheduler, runOwnTime } = setup();
     seedWindow(p, { nextAt: PLANNED, windowEnd: WINDOW_END, key: KEY });
-    probe.mockResolvedValue({ reachable: true, status: 200, kind: "ok" });
-    networkUp.mockReturnValueOnce(true).mockReturnValue(false);
+    probe
+      .mockResolvedValueOnce({ reachable: true, status: 200, kind: "ok" })
+      .mockResolvedValue({ reachable: false, kind: "unreachable" });
+    networkUp.mockReturnValue(true);
     runOwnTime.mockResolvedValue({ ok: false, summary: "", shares: [], error: "网络没连上。", errorKind: "network" });
 
     await callOwn(scheduler, NOW);
