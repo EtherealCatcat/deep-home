@@ -175,6 +175,7 @@ export interface CostPolicy {
   allowWeb: boolean;
   budgetState: BudgetState;
   budgetLeftCny: number;
+  dailyBudgetCny?: number;
   reason: string;
 }
 
@@ -236,6 +237,7 @@ export function costPolicy(config: AppConfig, usage: UsageDay, now = Date.now())
     allowWeb,
     budgetState,
     budgetLeftCny: left,
+    dailyBudgetCny: budget,
     reason: reasons.join(" · "),
   };
 }

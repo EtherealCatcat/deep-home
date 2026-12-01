@@ -44,4 +44,10 @@ describe("resolveTrayMode", () => {
     const { network: _network, ...legacy } = status();
     expect(resolveTrayMode(legacy as TrayStatus)).toBe("normal");
   });
+
+  it("shows offline when SSE connection to the local server is lost", () => {
+    expect(resolveTrayMode(status(), false)).toBe("offline");
+    expect(resolveTrayMode(status({ unread: 2 }), false)).toBe("badge-offline");
+    expect(resolveTrayMode(null, false)).toBe("offline");
+  });
 });

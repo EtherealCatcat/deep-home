@@ -21,7 +21,7 @@ import {
 } from "./relationship.js";
 import { appendChatMessage, planRetry, recentMessages, removeUserMessagesSince } from "./chat.js";
 import { addReminder, cancelReminder, loadReminders, markReminderDone, parseDue } from "./care.js";
-import { listDiaries, readDiary, yesterdayKey } from "./diaryStore.js";
+import { listDiaries, readDiary } from "./diaryStore.js";
 import { diarySlotSnapshot, diaryTarget, diaryTargetForDay, writeDiary } from "./diary.js";
 import { getSchedule, isQuietHours, lastSleepAtBefore, logicalDayKey, logicalDayRange, nextWakeAt, validateLifeConfig } from "./schedule.js";
 import { consolidateMemory, hasInbox, readConsolidateState } from "./consolidate.js";
@@ -37,6 +37,7 @@ import { loadOwn, markOwnSeen, ownStateSnapshot, reconcileOwnAfterScheduleChange
 import { readOwnLog } from "./web.js";
 import { isAllowedOrigin, isLoopbackOrigin, isRequestOriginAllowed } from "./security.js";
 import { readDayBoundary, writeDayBoundary } from "./dayBoundary.js";
+import { startWakeWatcher, wakeStats } from "./wake.js";
 import { backupFile, exists, listFiles, readText, writeText } from "./store.js";
 import { formatClock, nextClockTs, weekdayCN } from "./time.js";
 import type { ServerEvent } from "./events.js";
@@ -44,6 +45,7 @@ import type { ServerEvent } from "./events.js";
 const root = dataRoot();
 const p = paths(root);
 ensureLayout(p);
+startWakeWatcher(p);
 
 // 旧数据还在用 05:00 的日界；应用现在写入作息逻辑日，读取同时兼容两边。
 if (readDayBoundary(p).mode === "legacy") {
@@ -432,7 +434,8 @@ app.get("/api/diary/:day", async (request, reply) => {
 
 app.post("/api/diary/write", async (request) => {
   const body = requireObject(request.body);
-  const day = String(body.day ?? "") || yesterdayKey(config);
+  const rawDay = String(body.day ?? "").trim();
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(rawDay) ? rawDay : logicalDayKey(config, Date.now());
   const ok = await writeDiary(diaryTargetForDay(config, day), { config, paths: p, memory, persona, emit, onChange });
   return { ok };
 });
@@ -582,6 +585,7 @@ app.get("/api/debug", async () => {
     lastTurn: agent.getDebug(),
     lastLlmError: getLastLLMFailure(),
     provider: providerSnapshot(),
+    wake: wakeStats(),
     config: maskConfig(config),
   };
 });
@@ -702,16 +706,20 @@ app.put("/api/settings", async (request, reply) => {
   if (!next.model.baseUrl.trim()) next.model.baseUrl = config.model.baseUrl;
   if (!next.model.model.trim()) next.model.model = config.model.model;
   if (!next.model.sideModel.trim()) next.model.sideModel = next.model.model;
-  next.model.temperature = Math.max(0, Math.min(2, Number(next.model.temperature) || 1));
-  next.cost.dailyBudgetCny = Math.max(0, Number(next.cost.dailyBudgetCny) || 0);
+  const finiteNumber = (value: unknown, fallback: number): number => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  next.model.temperature = Math.max(0, Math.min(2, finiteNumber(next.model.temperature, 1)));
+  next.cost.dailyBudgetCny = Math.max(0, finiteNumber(next.cost.dailyBudgetCny, 0));
   next.cost.peakPolicy = Boolean(next.cost.peakPolicy);
   next.cost.peakWindows = normalizePeakWindows(next.cost.peakWindows);
-  next.behavior.historyMessages = Math.max(4, Math.min(100, Number(next.behavior.historyMessages) || 40));
-  next.behavior.historyPeakMessages = Math.max(4, Math.min(100, Number(next.behavior.historyPeakMessages) || 16));
-  next.behavior.maxOutputTokens = Math.max(100, Math.min(4000, Number(next.behavior.maxOutputTokens) || 800));
-  next.behavior.maxOutputTokensPeak = Math.max(80, Math.min(2000, Number(next.behavior.maxOutputTokensPeak) || 320));
-  next.speak.chance = Math.max(0, Math.min(1, Number(next.speak.chance) || 0.3));
-  next.mood.base = Math.max(0, Math.min(100, Number(next.mood.base) || 65));
+  next.behavior.historyMessages = Math.max(4, Math.min(100, finiteNumber(next.behavior.historyMessages, 40)));
+  next.behavior.historyPeakMessages = Math.max(4, Math.min(100, finiteNumber(next.behavior.historyPeakMessages, 16)));
+  next.behavior.maxOutputTokens = Math.max(100, Math.min(4000, finiteNumber(next.behavior.maxOutputTokens, 800)));
+  next.behavior.maxOutputTokensPeak = Math.max(80, Math.min(2000, finiteNumber(next.behavior.maxOutputTokensPeak, 320)));
+  next.speak.chance = Math.max(0, Math.min(1, finiteNumber(next.speak.chance, 0.3)));
+  next.mood.base = Math.max(0, Math.min(100, finiteNumber(next.mood.base, 65)));
   next.web.enabled = Boolean(next.web.enabled);
   next.web.ownTimeEnabled = Boolean(next.web.ownTimeEnabled);
   next.ui.notificationsEnabled = Boolean(next.ui.notificationsEnabled);

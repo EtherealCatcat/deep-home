@@ -33,17 +33,15 @@ export function MemoryView({ showToast }: { showToast: (text: string, kind?: "in
   const [newTopic, setNewTopic] = useState("");
   const [creating, setCreating] = useState(false);
 
-  async function load() {
+  async function load(targetTopic: string | null = topic, targetTab: MemoryTab = tab) {
     try {
       const data = await api.memory();
       setSnapshot(data);
-      const initial = topic ?? "owner";
-      if (initial.startsWith("topic:")) {
-        const title = initial.slice(6);
-        const found = data.topics.find((item) => item.title === title);
+      if (targetTopic) {
+        const found = data.topics.find((item) => item.title === targetTopic);
         setContent(found?.content ?? "");
       } else {
-        setContent(data[initial as MemoryTab] ?? "");
+        setContent(data[targetTab] ?? "");
       }
       setDirty(false);
     } catch (error) {

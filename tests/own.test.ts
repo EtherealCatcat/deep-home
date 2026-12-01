@@ -204,4 +204,28 @@ describe("own time windows", () => {
     expect(rolled.activeUntil).toBe(0);
     fs.rmSync(root, { recursive: true, force: true });
   });
+
+  it("does not re-roll a skipped second window on subsequent ticks", () => {
+    const state = defaultOwnTimeState();
+    state.day = schedule().day;
+    state.runsToday = 1;
+    state.lastRunAt = now - 60 * 60_000;
+
+    // rng=0.9 > 0.5 跳过第二段，并记下 secondSkipped
+    const skipped = ensureOwnSchedule(config, now, state, schedule(), () => 0.9);
+    expect(skipped.nextAt).toBe(0);
+    expect(skipped.secondSkipped).toBe(true);
+
+    // 之后即使 rng=0.1，同一天也不再重掷
+    const later = ensureOwnSchedule(config, now + 60_000, skipped, schedule(), () => 0.1);
+    expect(later.nextAt).toBe(0);
+    expect(later.secondSkipped).toBe(true);
+
+    // 跨到第二天后重置 secondSkipped，正常排第一段
+    const nextDayNow = now + 24 * 60 * 60_000;
+    const nextSchedule = getSchedule(config, nextDayNow, defaultLifeState());
+    const rolled = ensureOwnSchedule(config, nextDayNow, later, nextSchedule, () => 0.1);
+    expect(rolled.secondSkipped).toBe(false);
+    expect(rolled.nextAt).toBeGreaterThan(nextDayNow);
+  });
 });

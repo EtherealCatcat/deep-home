@@ -252,14 +252,50 @@ fn log_dir() -> PathBuf {
   PathBuf::from(home).join("Library").join("Logs").join("DeepHome")
 }
 
+fn open_external(target: String) {
+  std::thread::spawn(move || {
+    if let Err(error) = Command::new("/usr/bin/open").arg(&target).status() {
+      eprintln!("failed to open external target: {error}");
+    }
+  });
+}
+
+fn is_internal_url(url: &tauri::Url) -> bool {
+  match url.scheme() {
+    "tauri" | "about" => true,
+    "http" | "https" => matches!(
+      url.host_str(),
+      Some("127.0.0.1") | Some("localhost") | Some("tauri.localhost")
+    ),
+    _ => false,
+  }
+}
+
+fn stop_child(mut child: Child) {
+  if matches!(child.try_wait(), Ok(Some(_))) {
+    return;
+  }
+  #[cfg(unix)]
+  {
+    let _ = Command::new("/bin/kill")
+      .args(["-TERM", &child.id().to_string()])
+      .status();
+    for _ in 0..20 {
+      if matches!(child.try_wait(), Ok(Some(_))) {
+        return;
+      }
+      std::thread::sleep(Duration::from_millis(100));
+    }
+  }
+  let _ = child.kill();
+  let _ = child.wait();
+}
+
 #[tauri::command]
 fn open_logs() -> Result<(), String> {
   let dir = log_dir();
   create_dir_all(&dir).map_err(|error| error.to_string())?;
-  Command::new("open")
-    .arg(&dir)
-    .spawn()
-    .map_err(|error| error.to_string())?;
+  open_external(dir.to_string_lossy().into_owned());
   Ok(())
 }
 
@@ -322,9 +358,12 @@ fn spawn_server(app: &tauri::AppHandle) -> Result<(u16, Child), String> {
     if TcpStream::connect(("127.0.0.1", port)).is_ok() {
       return Ok((port, child));
     }
+    if let Ok(Some(status)) = child.try_wait() {
+      return Err(format!("sidecar 启动后异常退出（{status}）"));
+    }
     std::thread::sleep(Duration::from_millis(100));
   }
-  let _ = child.kill();
+  stop_child(child);
   Err(format!("sidecar 没有在 12 秒内监听端口 {port}"))
 }
 
@@ -365,64 +404,83 @@ pub fn run() {
         child: Mutex::new(child),
       });
 
-      let msg_item = MenuItem::with_id(app, "msg", "暂无新消息", true, None::<&str>)?;
-      let own_item = MenuItem::with_id(app, "own", "暂无新活动", true, None::<&str>)?;
-      let diary_item = MenuItem::with_id(app, "diary", "查看日记", true, None::<&str>)?;
-      let growth_item = MenuItem::with_id(app, "growth", "查看成长", true, None::<&str>)?;
-      let settings_item = MenuItem::with_id(app, "settings", "转到设置", true, None::<&str>)?;
-      let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-      let sep1 = PredefinedMenuItem::separator(app)?;
-      let sep2 = PredefinedMenuItem::separator(app)?;
-      let items: [&dyn IsMenuItem<Wry>; 8] = [
-        &msg_item,
-        &own_item,
-        &sep1,
-        &diary_item,
-        &growth_item,
-        &sep2,
-        &settings_item,
-        &quit_item,
-      ];
-      let menu = Menu::with_items(app, &items)?;
-      let tray_icons = TrayIcons::load()?;
-      let tray = TrayIconBuilder::with_id("main")
-        .icon(tray_icons.normal.clone())
-        .icon_as_template(true)
-        .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
-        .build(app)?;
-      app.manage(TrayState {
-        _tray: Mutex::new(Some(tray)),
-        msg_item,
-        own_item,
-        icons: tray_icons,
-        last_mode: Mutex::new(TrayMode::Normal),
-      });
+      let init_ui = || -> Result<(), Box<dyn std::error::Error>> {
+        let msg_item = MenuItem::with_id(app, "msg", "暂无新消息", true, None::<&str>)?;
+        let own_item = MenuItem::with_id(app, "own", "暂无新活动", true, None::<&str>)?;
+        let diary_item = MenuItem::with_id(app, "diary", "查看日记", true, None::<&str>)?;
+        let growth_item = MenuItem::with_id(app, "growth", "查看成长", true, None::<&str>)?;
+        let settings_item = MenuItem::with_id(app, "settings", "转到设置", true, None::<&str>)?;
+        let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+        let sep1 = PredefinedMenuItem::separator(app)?;
+        let sep2 = PredefinedMenuItem::separator(app)?;
+        let items: [&dyn IsMenuItem<Wry>; 8] = [
+          &msg_item,
+          &own_item,
+          &sep1,
+          &diary_item,
+          &growth_item,
+          &sep2,
+          &settings_item,
+          &quit_item,
+        ];
+        let menu = Menu::with_items(app, &items)?;
+        let tray_icons = TrayIcons::load()?;
+        let tray = TrayIconBuilder::with_id("main")
+          .icon(tray_icons.normal.clone())
+          .icon_as_template(true)
+          .menu(&menu)
+          .show_menu_on_left_click(true)
+          .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
+          .build(app)?;
+        app.manage(TrayState {
+          _tray: Mutex::new(Some(tray)),
+          msg_item,
+          own_item,
+          icons: tray_icons,
+          last_mode: Mutex::new(TrayMode::Normal),
+        });
 
-      let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("DeepHome")
-        .inner_size(1180.0, 780.0)
-        .min_inner_size(900.0, 620.0)
-        .center()
-        .on_new_window(|url, _features| {
-          // 只允许公开 http/https；前端也做了一次 scheme 校验。
-          if matches!(url.scheme(), "http" | "https") {
-            if let Err(error) = Command::new("/usr/bin/open").arg(url.as_str()).spawn() {
-              eprintln!("failed to open external url: {error}");
+        let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+          .title("DeepHome")
+          .inner_size(1180.0, 780.0)
+          .min_inner_size(900.0, 620.0)
+          .center()
+          .on_navigation(|url| {
+            if is_internal_url(url) {
+              return true;
             }
-          }
-          tauri::webview::NewWindowResponse::Deny
-        })
-        .build()?;
+            if matches!(url.scheme(), "http" | "https") {
+              open_external(url.as_str().to_string());
+            }
+            false
+          })
+          .on_new_window(|url, _features| {
+            // 只允许公开 http/https；前端也做了一次 scheme 校验。
+            if matches!(url.scheme(), "http" | "https") {
+              open_external(url.as_str().to_string());
+            }
+            tauri::webview::NewWindowResponse::Deny
+          })
+          .build()?;
 
-      let window_handle = window.clone();
-      window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-          api.prevent_close();
-          let _ = window_handle.hide();
+        let window_handle = window.clone();
+        window.on_window_event(move |event| {
+          if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = window_handle.hide();
+          }
+        });
+        Ok(())
+      };
+
+      if let Err(error) = init_ui() {
+        if let Some(state) = app.try_state::<ServerState>() {
+          if let Some(child) = state.child.lock().ok().and_then(|mut guard| guard.take()) {
+            stop_child(child);
+          }
         }
-      });
+        return Err(error);
+      }
 
       #[cfg(target_os = "macos")]
       {
@@ -453,8 +511,8 @@ pub fn run() {
     .run(|app_handle, event| match event {
       tauri::RunEvent::Exit => {
         if let Some(state) = app_handle.try_state::<ServerState>() {
-          if let Some(mut child) = state.child.lock().ok().and_then(|mut guard| guard.take()) {
-            let _ = child.kill();
+          if let Some(child) = state.child.lock().ok().and_then(|mut guard| guard.take()) {
+            stop_child(child);
           }
         }
       }

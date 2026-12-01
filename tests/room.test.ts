@@ -8,7 +8,7 @@ describe("own-time room actions", () => {
   it("maps what she did to a room action", () => {
     expect(roomActionForOwnTime(["web_read"])).toBe("看书");
     expect(roomActionForOwnTime(["rss_read", "note_read"])).toBe("看书");
-    expect(roomActionForOwnTime(["note_write"])).toBe("收拾");
+    expect(roomActionForOwnTime(["note_write"])).toBe("整理");
     expect(roomActionForOwnTime(["recall"])).toBe("发呆");
     expect(roomActionForOwnTime([])).toBe("发呆");
   });

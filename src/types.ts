@@ -158,6 +158,7 @@ export type CatchUpErrorKind =
   | "auth"
   | "rate"
   | "server"
+  | "sleep"
   | "unknown"
   | "aborted";
 
@@ -185,6 +186,8 @@ export interface OwnTimeState {
   activeUntil: number;
   day: string;
   runsToday: number;
+  /** 第二段 50% 概率跳过时记下，当天不再每分钟重掷。 */
+  secondSkipped?: boolean;
   lastWindowKey: string;
   lastRunAt: number;
   lastResult: string;
@@ -268,6 +271,8 @@ export interface LifeState {
   speakCountDay: string;
   speakCount: number;
   lastResumeGapAt: number;
+  /** 最近一次检测到电脑从睡眠中醒来。 */
+  lastWakeAt: number;
   /** 今天安排写日记的时刻；0 表示还没排。 */
   diarySlotAt: number;
   /** 排的是哪一天（醒来日）。 */

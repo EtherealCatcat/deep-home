@@ -1,7 +1,8 @@
 import type { AppConfig, LLMMessage, LLMResult, LLMUsage, ToolCall } from "./types.js";
 import { acquireProviderCall, noteProviderFailure, releaseProviderCall, type ProviderTicket } from "./provider.js";
+import { getWakeSignal, noteSleepFailure, recentlyWoke } from "./wake.js";
 
-export type LLMFailureKind = "network" | "timeout" | "auth" | "rate" | "server" | "config" | "unknown";
+export type LLMFailureKind = "network" | "timeout" | "auth" | "rate" | "server" | "config" | "sleep" | "unknown";
 
 export interface LLMErrorOptions {
   status?: number;
@@ -222,6 +223,30 @@ export async function callLLM(
   const ticket: ProviderTicket | null =
     options.force || options.recordHealth === false ? null : acquireProviderCall();
   if (ticket && !ticket.ok) {
+    if (ticket.reason === "auth") {
+      throw new LLMError("API Key 或余额有问题，去设置里检查一下。", {
+        status: 401,
+        kind: "auth",
+        code: "PROVIDER_AUTH",
+        attempts: 0,
+      });
+    }
+    if (ticket.reason === "config") {
+      throw new LLMError("模型配置有问题，检查 Base URL / 模型名。", {
+        status: 400,
+        kind: "config",
+        code: "PROVIDER_CONFIG",
+        attempts: 0,
+      });
+    }
+    if (ticket.reason === "rate") {
+      throw new LLMError("请求太频繁或额度受限，稍后再试。", {
+        status: 429,
+        kind: "rate",
+        code: "PROVIDER_RATE",
+        attempts: 0,
+      });
+    }
     throw new LLMError("模型服务暂时不可用，稍后再试。", {
       status: 503,
       kind: "server",
@@ -294,7 +319,9 @@ async function requestLLM(
   let lastError: LLMError | null = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 120_000);
-    const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    const wakeSignal = getWakeSignal();
+    const signals = [options.signal, timeout, wakeSignal].filter((item): item is AbortSignal => Boolean(item));
+    const signal = AbortSignal.any(signals);
     try {
       const response = await fetch(endpoint(config.model.baseUrl), {
         method: "POST",
@@ -357,8 +384,26 @@ async function requestLLM(
         error.attempts = attempt;
         throw error;
       }
+      if (wakeSignal.aborted && !options.signal?.aborted) {
+        noteSleepFailure();
+        throw new LLMError("刚才电脑睡了，这条没发出去。", {
+          kind: "sleep",
+          code: "SLEPT",
+          attempts: attempt,
+          cause: error,
+        });
+      }
       if (error instanceof DOMException && error.name === "TimeoutError") {
         // 超时不重试：一次请求已经等满了 timeoutMs，重试只会让用户等更久。
+        if (recentlyWoke()) {
+          noteSleepFailure();
+          throw new LLMError("刚才电脑睡了，这条没发出去。", {
+            kind: "sleep",
+            code: "SLEPT",
+            attempts: attempt,
+            cause: error,
+          });
+        }
         throw new LLMError("模型响应超时。", {
           kind: "timeout",
           code: "TIMEOUT",

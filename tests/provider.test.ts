@@ -9,10 +9,11 @@ import {
   releaseProviderCall,
   resetProviderHealth,
 } from "../src/provider.js";
+import { noteWake, resetWakeForTest } from "../src/wake.js";
 
 const T0 = new Date("2026-11-18T13:00:00+08:00").getTime();
 
-function failure(kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "unknown", extra: { retryAfterMs?: number; status?: number } = {}) {
+function failure(kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "sleep" | "unknown", extra: { retryAfterMs?: number; status?: number } = {}) {
   return {
     kind,
     message: "失败了",
@@ -26,11 +27,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(T0);
   resetProviderHealth();
+  resetWakeForTest();
 });
 
 afterEach(() => {
   vi.useRealTimers();
   resetProviderHealth();
+  resetWakeForTest();
 });
 
 describe("provider circuit", () => {
@@ -105,5 +108,29 @@ describe("provider circuit", () => {
     resetProviderHealth();
     expect(providerSnapshot().state).toBe("ok");
     expect(providerSnapshot().consecutiveFailures).toBe(0);
+  });
+});
+
+describe("sleep and timeouts", () => {
+  it("does not count timeouts or sleep interruptions as provider failures", () => {
+    noteProviderFailure(failure("server", { status: 503 }));
+    noteProviderFailure(failure("server", { status: 503 }));
+    noteProviderFailure(failure("timeout"));
+    noteProviderFailure(failure("sleep"));
+    expect(providerSnapshot().consecutiveFailures).toBe(2);
+    expect(providerSnapshot().state).toBe("ok");
+    expect(providerAllowsNonEssential()).toBe(true);
+  });
+
+  it("does not extend the cooldown for a probe right after waking", () => {
+    for (let index = 0; index < 3; index += 1) noteProviderFailure(failure("server", { status: 503 }));
+    const before = providerSnapshot().openUntil;
+    expect(providerSnapshot().state).toBe("down");
+
+    vi.setSystemTime(T0 + 10_000);
+    noteWake(T0 + 10_000);
+    noteProviderProbe(false);
+
+    expect(providerSnapshot().openUntil).toBe(before);
   });
 });

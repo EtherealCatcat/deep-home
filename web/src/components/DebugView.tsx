@@ -233,6 +233,11 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
           <div className="mt-2 text-[9.5px] text-ink-faint">
             {data.status.busy ? "正在想" : "安静着"}
           </div>
+          <div className="mt-1 text-[9.5px] text-ink-faint">
+            {data.wake?.lastWakeAt
+              ? `最近唤醒 ${new Date(data.wake.lastWakeAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}${data.wake.recentFailures ? ` · 唤醒后失败 ${data.wake.recentFailures} 次` : ""}`
+              : "最近没有检测到睡眠中断"}
+          </div>
         </Card>
 
         <Card className="p-4">

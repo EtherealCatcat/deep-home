@@ -445,6 +445,7 @@ export function ChatView({
     lastChatError?.kind === "auth" ||
     lastChatError?.kind === "config";
   const canRetry = failedSend && (lastChatError ? lastChatError.retryable : true);
+  const sleepInterrupted = lastChatError?.kind === "sleep";
   const stickerPageSize = 10;
 
   useEffect(() => {
@@ -583,7 +584,7 @@ export function ChatView({
           {providerBar ? (
             <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-amber-300/50 bg-amber-50/70 px-3 py-2 text-[10.5px] text-ink-soft">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-              {failedSend ? (
+              {failedSend && !sleepInterrupted ? (
                 <span className="font-medium text-amber-800">这条没发出去</span>
               ) : null}
               <span className="min-w-0 flex-1">

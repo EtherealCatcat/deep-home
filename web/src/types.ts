@@ -51,6 +51,7 @@ export interface CostPolicy {
   allowWeb: boolean;
   budgetState: "ok" | "tight" | "exhausted";
   budgetLeftCny: number;
+  dailyBudgetCny?: number;
   reason: string;
 }
 
@@ -103,7 +104,7 @@ export type Phase = "asleep" | "waking" | "awake" | "sleepy";
 export type ProviderState = "ok" | "down" | "auth" | "rate" | "config";
 
 export interface ProviderFailure {
-  kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "unknown" | "probe";
+  kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "sleep" | "unknown" | "probe";
   message: string;
   code?: string;
   status?: number;
@@ -126,7 +127,7 @@ export interface ProviderSnapshot {
 
 export interface ChatError {
   message: string;
-  kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "unknown";
+  kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "sleep" | "unknown";
   at: number;
   retryable: boolean;
 }
@@ -375,6 +376,10 @@ export interface DebugPayload {
   };
   usage: UsageDay;
   timeline: TimelineEvent[];
+  wake?: {
+    lastWakeAt: number;
+    recentFailures: number;
+  };
   lastTurn: {
     at: number;
     system: string;
@@ -386,7 +391,7 @@ export interface DebugPayload {
     silent: boolean;
   } | null;
   lastLlmError: {
-    kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "unknown";
+    kind: "network" | "timeout" | "auth" | "rate" | "server" | "config" | "sleep" | "unknown";
     message: string;
     code: string;
     status: number;
