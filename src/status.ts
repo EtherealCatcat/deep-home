@@ -11,6 +11,7 @@ import type { StatusSnapshot } from "./events.js";
 import { loadOwn, ownStateSnapshot, recentOwnResult } from "./own.js";
 import { providerSnapshot, type ChatError } from "./provider.js";
 import { localNetworkAvailable } from "./network.js";
+import { countUnreadDeskReplies, loadRoomDesk } from "./room/desk.js";
 
 export function buildStatus(input: {
   config: AppConfig;
@@ -30,6 +31,7 @@ export function buildStatus(input: {
   const usage = todayUsage(paths, config);
   const ownState = loadOwn(paths);
   const own = ownStateSnapshot(ownState, config, now);
+  const roomUnread = countUnreadDeskReplies(loadRoomDesk(paths, config, now));
   return {
     name: config.name.trim() || "某鱼",
     ownerTitle: config.ownerTitle.trim() || "主人",
@@ -38,6 +40,7 @@ export function buildStatus(input: {
     burst,
     burstCount,
     unread,
+    roomUnread,
     serverTime: now,
     mood,
     moodLabel: moodLabel(mood),

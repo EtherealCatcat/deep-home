@@ -81,6 +81,13 @@ export function Sidebar({
                   {status.unread > 9 ? "9+" : status.unread}
                 </span>
               ) : null}
+              {item.page === "room" && (status?.roomUnread ?? 0) > 0 ? (
+                <span
+                  className="ml-auto h-2 w-2 rounded-full bg-sea shadow-[0_0_0_3px_rgba(95,130,123,0.18)]"
+                  title="她在书桌角给你留了回条"
+                  aria-label="房间有新回条"
+                />
+              ) : null}
             </button>
           );
         })}

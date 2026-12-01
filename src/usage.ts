@@ -72,6 +72,12 @@ export function recordUsage(p: Paths, config: AppConfig, input: RecordUsageInput
     entry.offPeakCalls += 1;
     entry.offPeakCostCny = Math.round((entry.offPeakCostCny + estimate.costCny) * 1_000_000) / 1_000_000;
   }
+  if (input.kind) {
+    entry.byKind = {
+      ...(entry.byKind ?? {}),
+      [input.kind]: (entry.byKind?.[input.kind] ?? 0) + 1,
+    };
+  }
   map[day] = entry;
 
   const cutoff = addDays(day, -400);

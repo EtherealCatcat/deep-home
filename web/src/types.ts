@@ -68,6 +68,7 @@ export interface UsageDay {
   offPeakCalls: number;
   peakCostCny: number;
   offPeakCostCny: number;
+  byKind?: Record<string, number>;
 }
 
 export interface MoodState {
@@ -141,6 +142,7 @@ export interface Status {
   burst: boolean;
   burstCount: number;
   unread: number;
+  roomUnread: number;
   serverTime: number;
   mood: MoodState;
   moodLabel: string;
@@ -276,9 +278,69 @@ export interface RoomLiveView {
   fishFedRecently: boolean;
 }
 
+export interface DeskCatalogItem {
+  id: string;
+  name: string;
+  emoji: string;
+  category: "drink" | "snack" | "object";
+  hint: string;
+  defaultOutcome: string;
+}
+
+export interface DeskPlacedItem {
+  id: string;
+  catalogId: string;
+  name: string;
+  placedAt: number;
+  dayKey: string;
+  status: "waiting" | "noticed";
+  outcome?: string;
+  noticedAt?: number;
+}
+
+export interface DeskStickyNote {
+  id: string;
+  text: string;
+  createdAt: number;
+  dayKey: string;
+  status: "waiting" | "replied";
+  replyText?: string;
+  repliedAt?: number;
+  seenByOwner: boolean;
+}
+
+export interface DeskReplyEntry {
+  id: string;
+  dayKey: string;
+  createdAt: number;
+  replyText: string;
+  referencedItemIds: string[];
+  referencedNoteIds: string[];
+  seen: boolean;
+}
+
+export interface RoomDeskState {
+  items: DeskPlacedItem[];
+  notes: DeskStickyNote[];
+  replies: DeskReplyEntry[];
+  archivedItems?: DeskPlacedItem[];
+  archivedNotes?: DeskStickyNote[];
+  daily: {
+    dayKey: string;
+    itemsPlaced: number;
+    notesPlaced: number;
+    llmReplies: number;
+    llmFailures?: number;
+  };
+  lastReplyAt: number;
+  updatedAt: number;
+}
+
 export interface RoomSnapshot {
   env: RoomEnvState;
   live: RoomLiveView;
+  desk: RoomDeskState;
+  unreadDeskReplies: number;
   recentSessions: CoexistSessionRecord[];
   stats: {
     todayMinutes: number;

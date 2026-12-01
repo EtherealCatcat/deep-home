@@ -1,8 +1,9 @@
 import { useCallback, useRef, type CSSProperties, type MouseEvent } from "react";
 import { assetUrl } from "../../api";
-import type { RoomEnvState, RoomLiveView, RoomWeather } from "../../types";
+import type { RoomDeskState, RoomEnvState, RoomLiveView, RoomWeather } from "../../types";
 import { StickerImage } from "../StickerImage";
 import { AvatarPresencePin, getPinAnchorPoint } from "./AvatarPresencePin";
+import { DeskItemSvg } from "./DeskDrawer";
 import {
   LAMP_POOL_CENTER,
   LAMP_SHADE_CENTER,
@@ -10,6 +11,7 @@ import {
   STAGE_HEIGHT,
   STAGE_HOTSPOTS,
   STAGE_IMAGE_SRC,
+  STAGE_SLOTS,
   STAGE_WIDTH,
   TANK_WATER_BOX,
   VINYL_PLATTER_CENTER,
@@ -319,6 +321,72 @@ function InteractiveEffectsLayer({
   );
 }
 
+/** Layer 3b：书桌留物、便利贴与她的手写回条角标 */
+function DeskArtifactsLayer({
+  desk,
+  unreadDeskReplies,
+}: {
+  desk: RoomDeskState;
+  unreadDeskReplies: number;
+}) {
+  const visibleItems = desk.items.slice(-3);
+  const hasWaitingNote = desk.notes.some((n) => n.status === "waiting");
+  const hasAnyReply = desk.replies.length > 0;
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[3] overflow-hidden" aria-hidden="true">
+      {/* 桌面摆放的小物（最多 3 件） */}
+      {visibleItems.map((item, idx) => {
+        const slot = STAGE_SLOTS.deskGifts[idx] ?? STAGE_SLOTS.deskGifts[0];
+        const waiting = item.status === "waiting";
+        return (
+          <div
+            key={item.id}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+          >
+            {waiting ? (
+              <span className="absolute inset-[-4px] rounded-full bg-gold/25 blur-[5px]" />
+            ) : null}
+            <DeskItemSvg
+              catalogId={item.catalogId}
+              noticed={!waiting}
+              className="relative h-6 w-6 drop-shadow-[0_2px_3px_rgba(47,42,36,0.22)] sm:h-7 sm:w-7"
+            />
+          </div>
+        );
+      })}
+
+      {/* 桌角便利贴 / 她的手写回条提示 */}
+      {unreadDeskReplies > 0 ? (
+        <div
+          className="absolute -translate-x-1/2 -translate-y-1/2"
+          style={{ left: `${STAGE_SLOTS.deskNote.x}%`, top: `${STAGE_SLOTS.deskNote.y}%` }}
+        >
+          <div className="soft-pulse flex items-center gap-1 rounded-md border border-coral/75 bg-[#fff8ef] px-1.5 py-0.5 shadow-sm -rotate-3">
+            <span className="h-1.5 w-1.5 rounded-full bg-coral" />
+            <span className="serif text-[9.5px] font-medium text-coral-deep">回条</span>
+          </div>
+        </div>
+      ) : hasWaitingNote ? (
+        <div
+          className="absolute -translate-x-1/2 -translate-y-1/2"
+          style={{ left: `${STAGE_SLOTS.deskNote.x}%`, top: `${STAGE_SLOTS.deskNote.y}%` }}
+        >
+          <div className="h-4 w-5 rotate-3 rounded-[3px] border border-[#cbb68c] bg-[#fbf0cf] shadow-[0_2px_5px_rgba(47,42,36,0.18)]" />
+        </div>
+      ) : hasAnyReply ? (
+        <div
+          className="absolute -translate-x-1/2 -translate-y-1/2 opacity-85"
+          style={{ left: `${STAGE_SLOTS.deskNote.x}%`, top: `${STAGE_SLOTS.deskNote.y}%` }}
+        >
+          <div className="h-3.5 w-5 -rotate-2 rounded-[3px] border border-coral/45 bg-[#fffaf2] shadow-sm" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Layer 4：全局光影氛围层（窗光斜射、昼夜色温、台灯暖光光锥、深夜鱼缸微光） */
 function LightingAtmosphereLayer({
   env,
@@ -518,13 +586,19 @@ function PinAnchoredFeedback({
 export function RoomScene({
   env,
   live,
+  desk,
+  unreadDeskReplies,
   feedback,
   onInteract,
 }: {
   env: RoomEnvState;
   live: RoomLiveView;
+  desk: RoomDeskState;
+  unreadDeskReplies: number;
   feedback: RoomFeedbackBubble | null;
-  onInteract: (action: "toggle_lamp" | "toggle_window" | "toggle_record" | "feed_fish" | "poke" | "shelf") => void;
+  onInteract: (
+    action: "toggle_lamp" | "toggle_window" | "toggle_record" | "feed_fish" | "poke" | "shelf" | "desk",
+  ) => void;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const sky = SKY_PALETTE[live.timeOfDay];
@@ -573,6 +647,9 @@ export function RoomScene({
       {/* Layer 3: 家具物件动态效果层（窗风、黑胶转动、小鱼与冒泡） */}
       <InteractiveEffectsLayer env={env} live={live} feedback={feedback} />
 
+      {/* Layer 3b: 书桌留物、便利贴与回条角标 */}
+      <DeskArtifactsLayer desk={desk} unreadDeskReplies={unreadDeskReplies} />
+
       {/* Layer 4 (光影): 窗光束、昼夜色温、台灯暖光光锥、深夜鱼缸微光 */}
       <LightingAtmosphereLayer env={env} live={live} />
 
@@ -592,6 +669,13 @@ export function RoomScene({
           hint={env.lampOn ? "点击关灯" : "点击开灯"}
           labelPos="top"
           onClick={() => onInteract("toggle_lamp")}
+        />
+        <HotspotButton
+          rect={STAGE_HOTSPOTS.desk}
+          label={unreadDeskReplies > 0 ? "书桌 · 有新回条" : "书桌一角"}
+          hint={unreadDeskReplies > 0 ? "点击查看她的手写回条" : "放点小东西 / 贴便利贴"}
+          labelPos="top"
+          onClick={() => onInteract("desk")}
         />
         <HotspotButton
           rect={STAGE_HOTSPOTS.shelf}

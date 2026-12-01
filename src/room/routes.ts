@@ -7,7 +7,17 @@ import { getRhythm } from "../rhythm.js";
 import { logicalDayKey } from "../schedule.js";
 import { listStickers } from "../stickers.js";
 import type { AppConfig } from "../types.js";
+import {
+  countUnreadDeskReplies,
+  DeskValidationError,
+  loadRoomDesk,
+  markDeskSeen,
+  placeDeskItem,
+  placeDeskNote,
+  removeDeskNote,
+} from "./desk.js";
 import { applyRoomInteraction, buildCoexistNote, deriveLiveView } from "./engine.js";
+import { DESK_CATALOG } from "./items.js";
 import { appendCoexistSession, loadCoexistSessions, loadRoomEnv, saveRoomEnv, summarizeRoomStats } from "./store.js";
 import type {
   CoexistMode,
@@ -37,6 +47,7 @@ export interface RoomRouteDeps {
   paths: Paths;
   getConfig: () => AppConfig;
   broadcast: (event: ServerEvent) => void;
+  onChange?: () => void;
 }
 
 function settleSession(
@@ -106,17 +117,99 @@ export function buildRoomSnapshot(p: Paths, config: AppConfig, now = Date.now())
     timezone: config.behavior.timezone,
   });
 
+  const desk = loadRoomDesk(p, config, now);
+  const unreadDeskReplies = countUnreadDeskReplies(desk);
   const sessions = loadCoexistSessions(p);
   const todayKey = logicalDayKey(config, now, life);
   const { recentSessions, stats } = summarizeRoomStats(sessions, todayKey);
-  return { env, live, recentSessions, stats };
+  return { env, live, desk, unreadDeskReplies, recentSessions, stats };
 }
 
 export function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDeps): void {
-  const { paths: p, getConfig, broadcast } = deps;
+  const { paths: p, getConfig, broadcast, onChange } = deps;
 
   app.get("/api/room", async () => {
     return buildRoomSnapshot(p, getConfig(), Date.now());
+  });
+
+  app.get("/api/room/catalog", async () => {
+    return { catalog: DESK_CATALOG };
+  });
+
+  app.get("/api/room/desk", async () => {
+    const now = Date.now();
+    const config = getConfig();
+    const desk = loadRoomDesk(p, config, now);
+    return {
+      desk,
+      unreadDeskReplies: countUnreadDeskReplies(desk),
+      catalog: DESK_CATALOG,
+    };
+  });
+
+  app.post("/api/room/desk/item", async (request, reply) => {
+    const body = (request.body ?? {}) as { catalogId?: string };
+    const now = Date.now();
+    const config = getConfig();
+    try {
+      const { feedback } = placeDeskItem(p, config, String(body.catalogId ?? ""), now);
+      broadcast({ type: "room", scope: "desk", at: now });
+      return {
+        snapshot: buildRoomSnapshot(p, config, now),
+        feedback,
+      } satisfies RoomInteractionResult;
+    } catch (error) {
+      if (error instanceof DeskValidationError) {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
+  app.post("/api/room/desk/note", async (request, reply) => {
+    const body = (request.body ?? {}) as { text?: string };
+    const now = Date.now();
+    const config = getConfig();
+    try {
+      const { feedback } = placeDeskNote(p, config, String(body.text ?? ""), now);
+      broadcast({ type: "room", scope: "desk", at: now });
+      return {
+        snapshot: buildRoomSnapshot(p, config, now),
+        feedback,
+      } satisfies RoomInteractionResult;
+    } catch (error) {
+      if (error instanceof DeskValidationError) {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/room/desk/note/:id", async (request) => {
+    const params = (request.params ?? {}) as { id?: string };
+    const now = Date.now();
+    const config = getConfig();
+    const { removed } = removeDeskNote(p, config, String(params.id ?? ""), now);
+    if (removed) {
+      broadcast({ type: "room", scope: "desk", at: now });
+      onChange?.();
+    }
+    return {
+      ok: true,
+      removed,
+      snapshot: buildRoomSnapshot(p, config, now),
+    };
+  });
+
+  app.post("/api/room/desk/seen", async () => {
+    const now = Date.now();
+    const config = getConfig();
+    const { changed } = markDeskSeen(p, config, now);
+    if (changed) {
+      broadcast({ type: "room", scope: "desk", at: now });
+      onChange?.();
+    }
+    return { ok: true, unreadDeskReplies: 0 };
   });
 
   app.post("/api/room/interact", async (request, reply) => {

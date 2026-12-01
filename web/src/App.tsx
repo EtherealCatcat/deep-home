@@ -378,7 +378,14 @@ export default function App() {
         ) : page === "today" ? (
           <TodayView status={status} showToast={showToast} timelineTick={timelineTick} />
         ) : page === "room" ? (
-          <RoomView status={status} roomTick={roomTick} showToast={showToast} />
+          <RoomView
+            status={status}
+            roomTick={roomTick}
+            showToast={showToast}
+            onRoomSeen={() =>
+              setStatus((prev) => (prev ? { ...prev, roomUnread: 0 } : prev))
+            }
+          />
         ) : page === "memory" ? (
           <MemoryView showToast={showToast} />
         ) : page === "diary" ? (

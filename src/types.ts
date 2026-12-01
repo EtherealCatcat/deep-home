@@ -303,6 +303,7 @@ export interface UsageDay {
   offPeakCalls: number;
   peakCostCny: number;
   offPeakCostCny: number;
+  byKind?: Record<string, number>;
 }
 
 export interface Sticker {

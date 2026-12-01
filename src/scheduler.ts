@@ -42,6 +42,7 @@ import {
   providerRetryAt,
   providerSnapshot,
 } from "./provider.js";
+import { maybeRunDeskReply } from "./room/deskReply.js";
 
 const DIARY_LATEST_BEFORE_SLEEP_MS = 15 * 60_000;
 
@@ -200,6 +201,24 @@ export class Scheduler {
 
     // 到点的熔断顺手探一下，通了下一轮就恢复。
     await this.maybeProbeProvider(now);
+
+    // 房间书桌异步回条：独立低频 side-call，异常完全静默隔离，不影响主调度。
+    try {
+      await maybeRunDeskReply(
+        {
+          config,
+          paths,
+          persona: this.ctx.persona,
+          agentBusy: agent.busy,
+          emit,
+          onChange,
+        },
+        now,
+      );
+    } catch {
+      // 房间回条失败静默等待下一轮，不发错误事件
+    }
+
     onChange();
   }
 

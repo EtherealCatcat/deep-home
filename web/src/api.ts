@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ConsolidateOutcome,
   DebugPayload,
+  DeskCatalogItem,
   DiaryMeta,
   MemorySnapshot,
   Relationship,
@@ -161,6 +162,26 @@ export const api = {
   reaction: (text: string) =>
     request<{ ok: boolean }>("/api/reaction", { method: "POST", body: JSON.stringify({ text }) }),
   room: () => request<RoomSnapshot>("/api/room"),
+  roomCatalog: () => request<{ catalog: DeskCatalogItem[] }>("/api/room/catalog"),
+  roomPlaceItem: (catalogId: string) =>
+    request<RoomInteractionResult>("/api/room/desk/item", {
+      method: "POST",
+      body: JSON.stringify({ catalogId }),
+    }),
+  roomPlaceNote: (text: string) =>
+    request<RoomInteractionResult>("/api/room/desk/note", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  roomDeleteNote: (id: string) =>
+    request<{ ok: boolean; removed: boolean; snapshot: RoomSnapshot }>(
+      `/api/room/desk/note/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+  roomDeskSeen: () =>
+    request<{ ok: boolean; unreadDeskReplies: number }>("/api/room/desk/seen", {
+      method: "POST",
+    }),
   roomInteract: (payload: { action: string; weather?: RoomWeather; gesture?: RoomCoexistGesture }) =>
     request<RoomInteractionResult>("/api/room/interact", {
       method: "POST",

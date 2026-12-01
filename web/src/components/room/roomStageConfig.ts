@@ -31,6 +31,7 @@ export const WINDOW_VIEWPORT: StageRect = {
 export const STAGE_HOTSPOTS = {
   window: { left: 10.5, top: 9.5, width: 21.0, height: 42.5 } satisfies StageRect,
   lamp: { left: 9.2, top: 43.5, width: 10.2, height: 24.0 } satisfies StageRect,
+  desk: { left: 20.6, top: 53.5, width: 23.4, height: 20.5 } satisfies StageRect,
   shelf: { left: 42.5, top: 15.0, width: 40.5, height: 14.5 } satisfies StageRect,
   record: { left: 52.4, top: 40.2, width: 12.6, height: 18.8 } satisfies StageRect,
   tank: { left: 64.6, top: 43.0, width: 16.2, height: 19.2 } satisfies StageRect,
@@ -55,7 +56,8 @@ export const LAMP_POOL_CENTER: StagePoint = { x: 22.0, y: 63.0 };
 export const STAGE_SLOTS = {
   deskGifts: [
     { x: 35.8, y: 58.6 },
-    { x: 39.2, y: 61.5 },
+    { x: 39.4, y: 61.8 },
+    { x: 32.2, y: 61.0 },
   ] satisfies StagePoint[],
   deskNote: { x: 29.8, y: 68.5 } satisfies StagePoint,
   shelfKeepsakes: [

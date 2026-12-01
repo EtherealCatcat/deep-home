@@ -534,7 +534,7 @@ app.get("/api/usage", async () => ({
 
 app.get("/api/stickers", async () => ({ stickers: listStickers(p) }));
 
-registerRoomRoutes(app, { paths: p, getConfig: () => config, broadcast });
+registerRoomRoutes(app, { paths: p, getConfig: () => config, broadcast, onChange });
 
 app.get("/api/own", async () => {
   const state = loadOwn(p);

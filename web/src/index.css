@@ -684,6 +684,22 @@
   }
 }
 
+@keyframes soft-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 2px 10px rgba(207, 114, 87, 0.22);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 4px 16px rgba(207, 114, 87, 0.45);
+  }
+}
+
+.soft-pulse {
+  animation: soft-pulse 2.8s ease-in-out infinite;
+}
+
 .room-pin-float {
   animation: room-pin-float 4.4s ease-in-out infinite;
 }
@@ -829,7 +845,8 @@
   .room-star-2,
   .room-breeze-1,
   .room-breeze-2,
-  .room-vinyl-spin {
+  .room-vinyl-spin,
+  .soft-pulse {
     animation: none !important;
   }
 }

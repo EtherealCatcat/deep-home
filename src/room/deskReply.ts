@@ -1,0 +1,295 @@
+import type { Paths } from "../config.js";
+import type { ServerEvent } from "../events.js";
+import { loadLife } from "../life.js";
+import { callLLM, parseJSON, SIDE_ATTEMPTS, SIDE_TIMEOUT_MS } from "../llm.js";
+import { decay, loadMood, moodLabel } from "../mood.js";
+import { localNetworkAvailable } from "../network.js";
+import { costPolicy, type CostPolicy } from "../pricing.js";
+import { providerAllowsNonEssential } from "../provider.js";
+import { getRhythm, type Phase } from "../rhythm.js";
+import { logicalDayKey } from "../schedule.js";
+import { minutesOfDay, periodLabel } from "../time.js";
+import type { AppConfig } from "../types.js";
+import { recordUsage, todayUsage } from "../usage.js";
+import {
+  loadRoomDesk,
+  MAX_DAILY_DESK_FAILURES,
+  MAX_DAILY_DESK_REPLIES,
+  MAX_DESK_REPLIES,
+  saveRoomDesk,
+} from "./desk.js";
+import { findDeskCatalogItem } from "./items.js";
+import type { DeskReplyEntry, RoomDeskState } from "./types.js";
+
+export const DESK_REPLY_MIN_DELAY_MS = 15 * 60_000;
+export const DESK_REPLY_COOLDOWN_MS = 2 * 3_600_000;
+
+export interface DeskReplyGuardContext {
+  config: AppConfig;
+  desk: RoomDeskState;
+  rhythmPhase: Phase;
+  policy: Pick<CostPolicy, "allowSideCalls" | "isPeak" | "budgetState">;
+  providerOk?: boolean;
+  networkOk?: boolean;
+  agentBusy?: boolean;
+}
+
+export function shouldRunDeskReply(ctx: DeskReplyGuardContext, now = Date.now()): boolean {
+  const { config, desk, rhythmPhase, policy } = ctx;
+  if (!config.model.apiKey.trim() || !config.model.model.trim()) return false;
+  if (rhythmPhase === "asleep") return false;
+
+  const waitingItems = desk.items.filter((item) => item.status === "waiting");
+  const waitingNotes = desk.notes.filter((note) => note.status === "waiting");
+  if (waitingItems.length === 0 && waitingNotes.length === 0) return false;
+
+  const placedTimes = [
+    ...waitingItems.map((item) => item.placedAt),
+    ...waitingNotes.map((note) => note.createdAt),
+  ];
+  const earliestAt = Math.min(...placedTimes);
+  if (now - earliestAt < DESK_REPLY_MIN_DELAY_MS) return false;
+
+  if (desk.lastReplyAt > 0 && now - desk.lastReplyAt < DESK_REPLY_COOLDOWN_MS) return false;
+
+  const today = logicalDayKey(config, now);
+  const sameDay = desk.daily.dayKey === today;
+  const repliesToday = sameDay ? desk.daily.llmReplies : 0;
+  const failuresToday = sameDay ? (desk.daily.llmFailures ?? 0) : 0;
+  if (repliesToday >= MAX_DAILY_DESK_REPLIES) return false;
+  if (failuresToday >= MAX_DAILY_DESK_FAILURES) return false;
+
+  if (!policy.allowSideCalls || policy.isPeak || policy.budgetState !== "ok") return false;
+
+  const providerOk = ctx.providerOk ?? providerAllowsNonEssential();
+  const networkOk = ctx.networkOk ?? localNetworkAvailable();
+  const agentBusy = ctx.agentBusy ?? false;
+  if (!providerOk || !networkOk || agentBusy) return false;
+
+  return true;
+}
+
+function extractPersonaLead(persona: string | undefined, name: string, owner: string): string {
+  if (!persona) return "";
+  const lines = persona
+    .replaceAll("{name}", name)
+    .replaceAll("{owner}", owner)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+  const first = lines[0] ?? "";
+  return Array.from(first).slice(0, 70).join("");
+}
+
+function buildDeskSystemPrompt(config: AppConfig, persona?: string): string {
+  const name = config.name.trim() || "鲸鲸";
+  const owner = config.ownerTitle.trim() || "主人";
+  const lead = extractPersonaLead(persona, name, owner);
+  return [
+    `你是${name}，住在 Mac 里一间叫「大肥鱼的家」的小房间。你称呼来房间看你的人为「${owner}」。`,
+    lead ? `${lead}` : "",
+    `你刚路过自己的书桌，发现${owner}之前留下的东西或便利贴。`,
+    `请你像平时一样，用简短自然的口语写一张纸条压在桌角回他。不要像助手，不要列点，不要解释设定。`,
+    `只输出合法 JSON：`,
+    `{"reply":"给他的手写回条，15到55字","itemOutcomes":{"物品ID":"怎么处理它，4到10字，如喝掉了/插在杯子里"}}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function buildDeskUserPrompt(
+  config: AppConfig,
+  desk: RoomDeskState,
+  moodText: string,
+  now: number,
+): string {
+  const period = periodLabel(minutesOfDay(now, config.behavior.timezone));
+  const waitingItems = desk.items.filter((item) => item.status === "waiting");
+  const waitingNotes = desk.notes.filter((note) => note.status === "waiting");
+
+  const lines: string[] = [`此刻：${period}，你的心情：${moodText}。`, "书桌上待回应的内容："];
+  for (const item of waitingItems) {
+    lines.push(`- 物品(${item.id})：${item.name}`);
+  }
+  for (const note of waitingNotes) {
+    lines.push(`- 便利贴：「${note.text}」`);
+  }
+  return lines.join("\n");
+}
+
+interface RawDeskReplyPayload {
+  reply?: unknown;
+  itemOutcomes?: Record<string, unknown>;
+}
+
+function sliceChars(text: string, max: number): string {
+  return Array.from(text).slice(0, max).join("");
+}
+
+export interface RunDeskReplyContext {
+  config: AppConfig;
+  paths: Paths;
+  persona?: string;
+  agentBusy?: boolean;
+  providerOk?: boolean;
+  networkOk?: boolean;
+  emit: (event: ServerEvent) => void;
+  onChange: () => void;
+}
+
+export interface RunDeskReplyResult {
+  ran: boolean;
+  reason?: string;
+  entry?: DeskReplyEntry;
+}
+
+export async function maybeRunDeskReply(
+  ctx: RunDeskReplyContext,
+  now = Date.now(),
+): Promise<RunDeskReplyResult> {
+  const { config, paths, persona, emit, onChange } = ctx;
+  const life = loadLife(paths);
+  const rhythm = getRhythm(config, life, now);
+  const desk = loadRoomDesk(paths, config, now);
+  const policy = costPolicy(config, todayUsage(paths, config), now);
+
+  if (
+    !shouldRunDeskReply(
+      {
+        config,
+        desk,
+        rhythmPhase: rhythm.phase,
+        policy,
+        providerOk: ctx.providerOk,
+        networkOk: ctx.networkOk,
+        agentBusy: ctx.agentBusy,
+      },
+      now,
+    )
+  ) {
+    return { ran: false, reason: "guard" };
+  }
+
+  const targetItemIds = new Set(desk.items.filter((i) => i.status === "waiting").map((i) => i.id));
+  const targetNoteIds = new Set(desk.notes.filter((n) => n.status === "waiting").map((n) => n.id));
+
+  const mood = decay(loadMood(paths, config), config, now);
+  const system = buildDeskSystemPrompt(config, persona);
+  const user = buildDeskUserPrompt(config, desk, moodLabel(mood), now);
+  const model = config.model.sideModel || config.model.model;
+
+  try {
+    const result = await callLLM(
+      config,
+      [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      {
+        model,
+        maxTokens: 160,
+        temperature: 0.9,
+        json: true,
+        timeoutMs: SIDE_TIMEOUT_MS,
+        attempts: SIDE_ATTEMPTS,
+      },
+    );
+
+    recordUsage(paths, config, {
+      model: result.model || model,
+      provider: config.model.provider,
+      promptTokens: result.usage?.prompt_tokens,
+      completionTokens: result.usage?.completion_tokens,
+      cacheHitTokens: result.usage?.prompt_cache_hit_tokens,
+      cacheMissTokens: result.usage?.prompt_cache_miss_tokens,
+      peak: policy.isPeak,
+      kind: "room_note",
+      at: now,
+    });
+
+    const parsed = parseJSON<RawDeskReplyPayload>(result.content);
+    const cleanReply =
+      parsed && typeof parsed.reply === "string"
+        ? sliceChars(parsed.reply.replace(/\s+/g, " ").trim(), 80)
+        : "";
+
+    if (!cleanReply) {
+      const latest = loadRoomDesk(paths, config, now);
+      latest.daily.llmFailures = (latest.daily.llmFailures ?? 0) + 1;
+      latest.updatedAt = now;
+      saveRoomDesk(paths, latest);
+      return { ran: false, reason: "invalid_json" };
+    }
+
+    const rawOutcomes =
+      parsed?.itemOutcomes && typeof parsed.itemOutcomes === "object" ? parsed.itemOutcomes : {};
+
+    const freshDesk = loadRoomDesk(paths, config, now);
+    const noticedItemIds: string[] = [];
+    const repliedNoteIds: string[] = [];
+
+    const nextItems = freshDesk.items.map((item) => {
+      if (item.status !== "waiting" || !targetItemIds.has(item.id)) return item;
+      noticedItemIds.push(item.id);
+      const rawOutcome = rawOutcomes[item.id] ?? rawOutcomes[item.catalogId];
+      const fallback = findDeskCatalogItem(item.catalogId)?.defaultOutcome ?? "摆在桌角了";
+      const cleanOutcome =
+        typeof rawOutcome === "string" && rawOutcome.trim()
+          ? sliceChars(rawOutcome.replace(/\s+/g, " ").trim(), 16)
+          : fallback;
+      return {
+        ...item,
+        status: "noticed" as const,
+        outcome: cleanOutcome,
+        noticedAt: now,
+      };
+    });
+
+    const noteReplyText = sliceChars(cleanReply, 60);
+    const nextNotes = freshDesk.notes.map((note) => {
+      if (note.status !== "waiting" || !targetNoteIds.has(note.id)) return note;
+      repliedNoteIds.push(note.id);
+      return {
+        ...note,
+        status: "replied" as const,
+        replyText: noteReplyText,
+        repliedAt: now,
+        seenByOwner: false,
+      };
+    });
+
+    const entry: DeskReplyEntry = {
+      id: `dr-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      dayKey: freshDesk.daily.dayKey,
+      createdAt: now,
+      replyText: cleanReply,
+      referencedItemIds: noticedItemIds,
+      referencedNoteIds: repliedNoteIds,
+      seen: false,
+    };
+
+    const nextDesk: RoomDeskState = {
+      ...freshDesk,
+      items: nextItems,
+      notes: nextNotes,
+      replies: [entry, ...freshDesk.replies].slice(0, MAX_DESK_REPLIES),
+      daily: {
+        ...freshDesk.daily,
+        llmReplies: freshDesk.daily.llmReplies + 1,
+      },
+      lastReplyAt: now,
+      updatedAt: now,
+    };
+
+    saveRoomDesk(paths, nextDesk);
+    emit({ type: "room", scope: "desk", at: now });
+    onChange();
+    return { ran: true, entry };
+  } catch {
+    const latest = loadRoomDesk(paths, config, now);
+    latest.daily.llmFailures = (latest.daily.llmFailures ?? 0) + 1;
+    latest.updatedAt = now;
+    saveRoomDesk(paths, latest);
+    return { ran: false, reason: "llm_error" };
+  }
+}

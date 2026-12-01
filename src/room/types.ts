@@ -72,9 +72,60 @@ export interface RoomLiveView {
   fishFedRecently: boolean;
 }
 
+export interface DeskPlacedItem {
+  id: string;
+  catalogId: string;
+  name: string;
+  placedAt: number;
+  dayKey: string;
+  status: "waiting" | "noticed";
+  outcome?: string;
+  noticedAt?: number;
+}
+
+export interface DeskStickyNote {
+  id: string;
+  text: string;
+  createdAt: number;
+  dayKey: string;
+  status: "waiting" | "replied";
+  replyText?: string;
+  repliedAt?: number;
+  seenByOwner: boolean;
+}
+
+export interface DeskReplyEntry {
+  id: string;
+  dayKey: string;
+  createdAt: number;
+  replyText: string;
+  referencedItemIds: string[];
+  referencedNoteIds: string[];
+  seen: boolean;
+}
+
+export interface RoomDeskState {
+  items: DeskPlacedItem[];
+  notes: DeskStickyNote[];
+  replies: DeskReplyEntry[];
+  archivedItems?: DeskPlacedItem[];
+  archivedNotes?: DeskStickyNote[];
+  daily: {
+    dayKey: string;
+    itemsPlaced: number;
+    notesPlaced: number;
+    llmReplies: number;
+    llmFailures?: number;
+  };
+  lastReplyAt: number;
+  updatedAt: number;
+}
+
 export interface RoomSnapshot {
   env: RoomEnvState;
   live: RoomLiveView;
+  desk: RoomDeskState;
+  unreadDeskReplies: number;
   recentSessions: CoexistSessionRecord[];
   stats: {
     todayMinutes: number;
@@ -101,5 +152,22 @@ export const DEFAULT_ROOM_ENV: RoomEnvState = {
   lastTuckedAt: 0,
   lastPokeAt: 0,
   activeSession: null,
+  updatedAt: 0,
+};
+
+export const DEFAULT_ROOM_DESK: RoomDeskState = {
+  items: [],
+  notes: [],
+  replies: [],
+  archivedItems: [],
+  archivedNotes: [],
+  daily: {
+    dayKey: "",
+    itemsPlaced: 0,
+    notesPlaced: 0,
+    llmReplies: 0,
+    llmFailures: 0,
+  },
+  lastReplyAt: 0,
   updatedAt: 0,
 };

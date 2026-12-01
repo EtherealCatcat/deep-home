@@ -11,6 +11,7 @@ export interface StatusSnapshot {
   burst: boolean;
   burstCount: number;
   unread: number;
+  roomUnread: number;
   serverTime: number;
   mood: MoodState;
   moodLabel: string;
