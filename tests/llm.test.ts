@@ -186,4 +186,45 @@ describe("sleep interruption", () => {
     expect(providerSnapshot().consecutiveFailures).toBe(0);
     expect(getLastLLMFailure()?.kind).toBe("sleep");
   });
+
+  it("preserves auth/config/rate failure kinds when provider gate blocks subsequent calls", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("bad key", { status: 401 })));
+    await expect(callLLM(config, [{ role: "user", content: "hi" }], { attempts: 1 })).rejects.toMatchObject({
+      kind: "auth",
+    });
+
+    const blockedAuth = (await callLLM(config, [{ role: "user", content: "hi" }], { attempts: 1 }).catch(
+      (e: unknown) => e,
+    )) as LLMError;
+    expect(blockedAuth.kind).toBe("auth");
+    expect(blockedAuth.code).toBe("PROVIDER_AUTH");
+    expect(blockedAuth.attempts).toBe(0);
+
+    resetProviderHealth();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("bad model", { status: 400 })));
+    await expect(callLLM(config, [{ role: "user", content: "hi" }], { attempts: 1 })).rejects.toMatchObject({
+      kind: "config",
+    });
+
+    const blockedConfig = (await callLLM(config, [{ role: "user", content: "hi" }], { attempts: 1 }).catch(
+      (e: unknown) => e,
+    )) as LLMError;
+    expect(blockedConfig.kind).toBe("config");
+    expect(blockedConfig.code).toBe("PROVIDER_CONFIG");
+
+    resetProviderHealth();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("rate", { status: 429, headers: { "retry-after": "60" } })),
+    );
+    await expect(callLLM(config, [{ role: "user", content: "hi" }], { attempts: 1 })).rejects.toMatchObject({
+      kind: "rate",
+    });
+
+    const blockedRate = (await callLLM(config, [{ role: "user", content: "hi" }], { attempts: 1 }).catch(
+      (e: unknown) => e,
+    )) as LLMError;
+    expect(blockedRate.kind).toBe("rate");
+    expect(blockedRate.code).toBe("PROVIDER_RATE");
+  });
 });

@@ -380,7 +380,15 @@ export function TodayView({
                     ? "现在忙时，她说话会更短"
                     : "现在闲时，可以慢慢聊"}
               </span>
-              <span>{Math.round((status?.usage.costCny ?? 0) * 100)}%</span>
+              <span>
+                {(() => {
+                  const budget = status?.pricing.dailyBudgetCny;
+                  const spent = status?.usage.costCny ?? 0;
+                  if (budget === 0) return "不设上限";
+                  if (budget && budget > 0) return `${Math.round((spent / budget) * 100)}%`;
+                  return "";
+                })()}
+              </span>
             </div>
           </Card>
 

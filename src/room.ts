@@ -16,9 +16,9 @@ const ACTIONS: Record<string, { status: string; detail: string }> = {
   听歌: { status: "戴着耳机听歌", detail: "旧唱片转到第二面，有一点点杂音。" },
   发呆: { status: "在书桌前发呆", detail: "笔停在纸上，墨点晕开了一小圈。" },
   看鱼: { status: "蹲在鱼缸前看鱼", detail: "鱼缸里的小鱼绕着一块石头转。" },
-  开窗: { status: "把窗开了一条缝", detail: "风把窗帘吹起来一点，带着晚上的凉气。" },
-  关灯: { status: "把台灯关了", detail: "房间里只剩鱼缸的蓝光。" },
-  收拾: { status: "在收拾房间", detail: "把桌上的纸叠好，又不知道该放哪儿。" },
+  // 开窗: { status: "把窗开了一条缝", detail: "风把窗帘吹起来一点，带着晚上的凉气。" },
+  // 关灯: { status: "把台灯关了", detail: "房间里只剩鱼缸的蓝光。" },
+  整理: { status: "在整理房间", detail: "把桌上的纸叠好，又不知道该放哪儿。" },
   洗澡: { status: "刚洗完澡", detail: "头发还有点湿，毛巾搭在椅背上。" },
   吃饭: { status: "在吃东西", detail: "碗里还剩一半，筷子搁在边上。" },
   睡觉: { status: "钻进被窝", detail: "把被子拉到下巴，只露出一双眼睛。" },
@@ -71,7 +71,7 @@ export function roomIsStale(room: RoomState, now: number): boolean {
  * 她显式调过 room_do 时不走这里。
  */
 export function roomActionForOwnTime(toolNames: string[]): string {
-  if (toolNames.includes("note_write")) return "收拾";
+  if (toolNames.includes("note_write")) return "整理";
   if (toolNames.includes("web_read") || toolNames.includes("rss_read") || toolNames.includes("web_search")) {
     return "看书";
   }

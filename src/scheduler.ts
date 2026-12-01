@@ -338,7 +338,7 @@ export class Scheduler {
     saveOwn(paths, own);
     this.ctx.onChange();
 
-    const result = await agent.runOwnTime(now, windowEnd);
+    const result = await agent.runOwnTime(now, windowEnd, { peakException });
     const actualNow = Date.now();
     own = loadOwn(paths);
 

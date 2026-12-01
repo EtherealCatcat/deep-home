@@ -223,6 +223,30 @@ export async function callLLM(
   const ticket: ProviderTicket | null =
     options.force || options.recordHealth === false ? null : acquireProviderCall();
   if (ticket && !ticket.ok) {
+    if (ticket.reason === "auth") {
+      throw new LLMError("API Key 或余额有问题，去设置里检查一下。", {
+        status: 401,
+        kind: "auth",
+        code: "PROVIDER_AUTH",
+        attempts: 0,
+      });
+    }
+    if (ticket.reason === "config") {
+      throw new LLMError("模型配置有问题，检查 Base URL / 模型名。", {
+        status: 400,
+        kind: "config",
+        code: "PROVIDER_CONFIG",
+        attempts: 0,
+      });
+    }
+    if (ticket.reason === "rate") {
+      throw new LLMError("请求太频繁或额度受限，稍后再试。", {
+        status: 429,
+        kind: "rate",
+        code: "PROVIDER_RATE",
+        attempts: 0,
+      });
+    }
     throw new LLMError("模型服务暂时不可用，稍后再试。", {
       status: 503,
       kind: "server",

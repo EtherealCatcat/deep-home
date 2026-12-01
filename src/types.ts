@@ -186,6 +186,8 @@ export interface OwnTimeState {
   activeUntil: number;
   day: string;
   runsToday: number;
+  /** 第二段 50% 概率跳过时记下，当天不再每分钟重掷。 */
+  secondSkipped?: boolean;
   lastWindowKey: string;
   lastRunAt: number;
   lastResult: string;

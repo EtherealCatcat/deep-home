@@ -202,6 +202,7 @@ export function SettingsView({
     return {
       ...config,
       model: { ...config.model, apiKey: apiKey.trim() || config.model.apiKey },
+      web: { ...config.web, rssFeeds: config.web.rssFeeds.map((line) => line.trim()).filter(Boolean) },
     };
   }
 
@@ -883,9 +884,7 @@ export function SettingsView({
             <Labeled label="订阅源" hint="一行一个 URL">
               <textarea
                 value={config.web.rssFeeds.join("\n")}
-                onChange={(event) =>
-                  patchWeb({ rssFeeds: event.target.value.split("\n").map((line) => line.trim()).filter(Boolean) })
-                }
+                onChange={(event) => patchWeb({ rssFeeds: event.target.value.split("\n") })}
                 rows={4}
                 className="input-warm resize-none font-mono text-[10.5px] leading-5"
                 spellCheck={false}

@@ -51,6 +51,7 @@ export interface CostPolicy {
   allowWeb: boolean;
   budgetState: "ok" | "tight" | "exhausted";
   budgetLeftCny: number;
+  dailyBudgetCny?: number;
   reason: string;
 }
 

@@ -13,8 +13,8 @@ import { loadRelationship, saveRelationship, updateStreak } from "./relationship
 import { loadReminders, pendingReminders } from "./care.js";
 import { listStickers, ensureStickers, findSticker } from "./stickers.js";
 import { appendChatMessage, messagesBefore, quoteLine, toLLMHistory, yesterdayDigest, todayMessageCount, todayProactiveCount, lastOwnerMessageAt, ensureSession } from "./chat.js";
-import { formatClock, nextClockTs } from "./time.js";
-import { logicalDayKey } from "./schedule.js";
+import { formatClock } from "./time.js";
+import { logicalDayKey, quietEndsAt } from "./schedule.js";
 import { timelineSummary, appendTimeline } from "./timeline.js";
 import { costPolicy, isPeak } from "./pricing.js";
 import { todayUsage, recordUsage } from "./usage.js";
@@ -400,6 +400,10 @@ export class ChatAgent {
       const failure = error instanceof LLMError ? error : null;
       const kind: LLMFailureKind = failure?.kind ?? "unknown";
       const message = failure?.message ?? (error instanceof Error ? error.message : "出了点问题，稍后再试。");
+      if (proactive) {
+        console.warn(`[proactive] ${kind}: ${message}`);
+        return;
+      }
       const retryable = kind !== "auth" && kind !== "config";
       this.lastChatError = { message, kind, at: Date.now(), retryable };
       this.emit({ type: "error", message, kind, retryable, at: this.lastChatError.at });
@@ -416,7 +420,7 @@ export class ChatAgent {
   async runOwnTime(
     now: number,
     windowEnd: number,
-    opts: { catchUp?: boolean } = {},
+    opts: { catchUp?: boolean; peakException?: boolean } = {},
   ): Promise<{ ok: boolean; summary: string; shares: string[]; error?: string; errorKind?: LLMFailureKind | "aborted"; errorCode?: string }> {
     const { config, paths, memory } = this.ctx;
     if (this.holding) return { ok: false, summary: "", shares: [], error: "连发中，先等她收完。" };
@@ -437,7 +441,8 @@ export class ChatAgent {
       }
       const usage = todayUsage(paths, config);
       const policy = costPolicy(config, usage, now);
-      if (!policy.allowOwnTime) {
+      const allowPeak = Boolean(opts.peakException) && policy.isPeak && policy.budgetState !== "exhausted";
+      if (!policy.allowOwnTime && !allowPeak) {
         return { ok: false, summary: "", shares: [], error: policy.reason };
       }
 
@@ -497,8 +502,8 @@ export class ChatAgent {
         const remaining = config.speak.tellOwnerMaxPerDay - state.shareCount - state.pendingShares.length - outgoing;
         if (remaining <= 0) return "（今天说得够多了，先不说了。）";
         if (isQuietHours(config, now)) {
-          // 记下的是“明天早上静默结束”的时刻，晚上收尾时说的话不会因为过了 5 点就作废。
-          queueShare(state, text, nextClockTs(now, config.speak.quietEnd, config.behavior.timezone));
+          // 记下的是“明天早上静默结束”的时刻，晚上收尾时说的话不会因为过了日界就作废。
+          queueShare(state, text, quietEndsAt(config, now));
           saveOwn(paths, state);
           appendTimeline(paths, config, {
             kind: "share",

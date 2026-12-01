@@ -38,6 +38,7 @@ export function defaultOwnTimeState(): OwnTimeState {
     activeUntil: 0,
     day: "",
     runsToday: 0,
+    secondSkipped: false,
     lastWindowKey: "",
     lastRunAt: 0,
     lastResult: "",
@@ -181,6 +182,7 @@ function clearWindow(state: OwnTimeState): void {
 function resetDay(state: OwnTimeState, day: string): void {
   state.day = day;
   state.runsToday = 0;
+  state.secondSkipped = false;
   state.nextAt = 0;
   state.windowEnd = 0;
   state.windowKey = "";
@@ -232,7 +234,7 @@ export function ensureOwnSchedule(
   }
   clearWindow(state);
 
-  if (state.runsToday >= 2) {
+  if (state.runsToday >= 2 || (state.runsToday >= 1 && state.secondSkipped)) {
     state.updatedAt = now;
     return state;
   }
@@ -242,6 +244,8 @@ export function ensureOwnSchedule(
     state.nextAt = plan.nextAt;
     state.windowEnd = plan.windowEnd;
     state.windowKey = plan.key;
+  } else if (state.runsToday >= 1) {
+    state.secondSkipped = true;
   }
   state.updatedAt = now;
   return state;

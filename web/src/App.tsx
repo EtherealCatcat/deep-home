@@ -65,7 +65,6 @@ export default function App() {
   const markRead = useCallback(async () => {
     try {
       await api.read();
-      setReadAt(Date.now());
       setStatus((prev) => (prev ? { ...prev, unread: 0 } : prev));
     } catch {
       // 已读失败不影响聊天。
@@ -99,7 +98,7 @@ export default function App() {
     if (status?.name) setCharacterName(status.name);
   }, [status?.name]);
 
-  const trayMode = resolveTrayMode(status);
+  const trayMode = resolveTrayMode(status, connected);
 
   useEffect(() => {
     if (!isTauri() || !status) return;
@@ -117,6 +116,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauri()) return;
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     void import("@tauri-apps/api/event")
       .then(({ listen }) =>
@@ -128,10 +128,14 @@ export default function App() {
         }),
       )
       .then((fn) => {
-        unlisten = fn;
+        if (cancelled) fn();
+        else unlisten = fn;
       })
       .catch(() => undefined);
-    return () => unlisten?.();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, [markRead, setPage]);
 
   useEffect(() => {
@@ -160,9 +164,28 @@ export default function App() {
 
   useEffect(() => {
     const source = new EventSource(`${API_BASE}/api/events`);
+    let alive = true;
+    let hadDisconnect = false;
 
-    source.onopen = () => setConnected(true);
-    source.onerror = () => setConnected(false);
+    source.onopen = () => {
+      setConnected(true);
+      if (hadDisconnect) {
+        hadDisconnect = false;
+        void Promise.all([api.status(), api.messages(120)])
+          .then(([nextStatus, history]) => {
+            if (!alive) return;
+            setStatus(nextStatus);
+            setMessages(history.messages);
+            if (!nextStatus.busy) setTyping(false);
+          })
+          .catch(() => undefined);
+      }
+    };
+    source.onerror = () => {
+      hadDisconnect = true;
+      setConnected(false);
+      setTyping(false);
+    };
     source.onmessage = (event) => {
       let data: ServerEvent;
       try {
@@ -232,14 +255,19 @@ export default function App() {
       }
     };
 
-    return () => source.close();
+    return () => {
+      alive = false;
+      source.close();
+    };
   }, [addMessage, showToast]);
+
+  const lastMessageId = messages[messages.length - 1]?.id ?? "";
 
   useEffect(() => {
     if (page !== "chat" || document.visibilityState !== "visible") return;
     const timer = window.setTimeout(() => void markRead(), 420);
     return () => window.clearTimeout(timer);
-  }, [page, messages.length, markRead]);
+  }, [page, lastMessageId, markRead]);
 
   useEffect(() => {
     const onVisible = () => {

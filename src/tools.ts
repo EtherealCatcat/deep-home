@@ -119,7 +119,7 @@ const TOOLS: ToolDefinition[] = [
   },
   {
     name: "room_do",
-    description: "在房间里做点事：看书、泡茶、躺下、听歌、发呆、看鱼、开窗、关灯、收拾、洗澡、吃饭、睡觉。",
+    description: "在房间里做点事：看书、泡茶、躺下、听歌、发呆、看鱼、整理、洗澡、吃饭、睡觉。",
     scenes: ["chat", "own", "diary"],
     parameters: {
       type: "object",
