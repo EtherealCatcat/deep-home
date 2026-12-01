@@ -33,6 +33,7 @@ export const STAGE_HOTSPOTS = {
   lamp: { left: 9.2, top: 43.5, width: 10.2, height: 24.0 } satisfies StageRect,
   desk: { left: 20.6, top: 53.5, width: 23.4, height: 20.5 } satisfies StageRect,
   shelf: { left: 42.5, top: 15.0, width: 40.5, height: 14.5 } satisfies StageRect,
+  corkboard: { left: 43.6, top: 30.8, width: 11.8, height: 15.6 } satisfies StageRect,
   record: { left: 52.4, top: 40.2, width: 12.6, height: 18.8 } satisfies StageRect,
   tank: { left: 64.6, top: 43.0, width: 16.2, height: 19.2 } satisfies StageRect,
 };
@@ -61,10 +62,20 @@ export const STAGE_SLOTS = {
   ] satisfies StagePoint[],
   deskNote: { x: 29.8, y: 68.5 } satisfies StagePoint,
   shelfKeepsakes: [
-    { x: 56.0, y: 23.8 },
-    { x: 63.0, y: 24.0 },
-    { x: 70.0, y: 24.2 },
+    { x: 54.0, y: 23.6 },
+    { x: 59.8, y: 23.8 },
+    { x: 65.6, y: 24.0 },
+    { x: 71.2, y: 24.2 },
     { x: 76.5, y: 24.4 },
+    { x: 80.2, y: 24.5 },
+  ] satisfies StagePoint[],
+  tankKeepsakes: [
+    { x: 68.4, y: 56.6 },
+    { x: 74.2, y: 56.8 },
+  ] satisfies StagePoint[],
+  windowKeepsakes: [
+    { x: 16.8, y: 49.4 },
+    { x: 24.6, y: 49.2 },
   ] satisfies StagePoint[],
   corkboard: { left: 44.6, top: 32.2, width: 9.8, height: 13.4 } satisfies StageRect,
 };

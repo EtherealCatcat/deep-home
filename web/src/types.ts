@@ -336,11 +336,42 @@ export interface RoomDeskState {
   updatedAt: number;
 }
 
+export type KeepsakeSpot = "shelf" | "tank" | "window";
+
+export interface KeepsakeView {
+  id: string;
+  unlockedAt: number;
+  date: string;
+  seen: boolean;
+  name: string;
+  spot: KeepsakeSpot;
+  iconKey: string;
+  story: string;
+}
+
+export interface RoomPin {
+  id: string;
+  kind: "quote" | "photo";
+  text: string;
+  source?: string;
+  imageFile?: string;
+  createdAt: number;
+  dayKey: string;
+}
+
+export interface RoomShelfView {
+  keepsakes: KeepsakeView[];
+  pins: RoomPin[];
+  updatedAt: number;
+}
+
 export interface RoomSnapshot {
   env: RoomEnvState;
   live: RoomLiveView;
   desk: RoomDeskState;
   unreadDeskReplies: number;
+  shelf: RoomShelfView;
+  unreadKeepsakes: number;
   recentSessions: CoexistSessionRecord[];
   stats: {
     todayMinutes: number;

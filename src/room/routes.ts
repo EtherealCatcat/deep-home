@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import type { FastifyInstance } from "fastify";
 import type { Paths } from "../config.js";
 import type { ServerEvent } from "../events.js";
@@ -18,6 +19,18 @@ import {
 } from "./desk.js";
 import { applyRoomInteraction, buildCoexistNote, deriveLiveView } from "./engine.js";
 import { DESK_CATALOG } from "./items.js";
+import {
+  addRoomPin,
+  countUnreadKeepsakes,
+  markShelfSeen,
+  PIN_FILE_RE,
+  removeRoomPin,
+  resolvePinFile,
+  ShelfValidationError,
+  syncRoomKeepsakes,
+  toShelfView,
+  updateRoomPin,
+} from "./shelf.js";
 import { appendCoexistSession, loadCoexistSessions, loadRoomEnv, saveRoomEnv, summarizeRoomStats } from "./store.js";
 import type {
   CoexistMode,
@@ -96,6 +109,15 @@ function settleSession(
 }
 
 export function buildRoomSnapshot(p: Paths, config: AppConfig, now = Date.now()): RoomSnapshot {
+  return buildRoomSnapshotWithSync(p, config, now).snapshot;
+}
+
+/** 读取房间快照，并顺带幂等同步纪念物；返回本次新长出的数量供调用方广播。 */
+export function buildRoomSnapshotWithSync(
+  p: Paths,
+  config: AppConfig,
+  now = Date.now(),
+): { snapshot: RoomSnapshot; addedKeepsakes: number } {
   let env = loadRoomEnv(p);
   if (
     env.activeSession &&
@@ -119,17 +141,108 @@ export function buildRoomSnapshot(p: Paths, config: AppConfig, now = Date.now())
 
   const desk = loadRoomDesk(p, config, now);
   const unreadDeskReplies = countUnreadDeskReplies(desk);
+  const { shelf, added } = syncRoomKeepsakes(p, config, now);
   const sessions = loadCoexistSessions(p);
   const todayKey = logicalDayKey(config, now, life);
   const { recentSessions, stats } = summarizeRoomStats(sessions, todayKey);
-  return { env, live, desk, unreadDeskReplies, recentSessions, stats };
+  return {
+    snapshot: {
+      env,
+      live,
+      desk,
+      unreadDeskReplies,
+      shelf: toShelfView(shelf),
+      unreadKeepsakes: countUnreadKeepsakes(shelf),
+      recentSessions,
+      stats,
+    },
+    addedKeepsakes: added.length,
+  };
 }
 
 export function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDeps): void {
   const { paths: p, getConfig, broadcast, onChange } = deps;
 
+  /** 所有返回快照的路由都走这里：新长出纪念物时广播 shelf 并刷新侧栏角标。 */
+  function snapshotAndNotify(config: AppConfig, now: number): RoomSnapshot {
+    const { snapshot, addedKeepsakes } = buildRoomSnapshotWithSync(p, config, now);
+    if (addedKeepsakes > 0) {
+      broadcast({ type: "room", scope: "shelf", at: now });
+      onChange?.();
+    }
+    return snapshot;
+  }
+
   app.get("/api/room", async () => {
-    return buildRoomSnapshot(p, getConfig(), Date.now());
+    return snapshotAndNotify(getConfig(), Date.now());
+  });
+
+  app.get("/api/room/shelf", async () => {
+    const now = Date.now();
+    const config = getConfig();
+    const { shelf, added } = syncRoomKeepsakes(p, config, now);
+    if (added.length) {
+      broadcast({ type: "room", scope: "shelf", at: now });
+      onChange?.();
+    }
+    return { shelf: toShelfView(shelf), unreadKeepsakes: countUnreadKeepsakes(shelf) };
+  });
+
+  app.post("/api/room/shelf/seen", async () => {
+    const now = Date.now();
+    const { changed } = markShelfSeen(p, now);
+    if (changed) {
+      broadcast({ type: "room", scope: "shelf", at: now });
+      onChange?.();
+    }
+    return { ok: true, unreadKeepsakes: 0 };
+  });
+
+  app.post("/api/room/pins", async (request, reply) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const now = Date.now();
+    try {
+      const { pin, shelf } = addRoomPin(p, getConfig(), body, now);
+      broadcast({ type: "room", scope: "shelf", at: now });
+      return { pin, shelf: toShelfView(shelf) };
+    } catch (error) {
+      if (error instanceof ShelfValidationError) return reply.code(400).send({ error: error.message });
+      throw error;
+    }
+  });
+
+  app.patch("/api/room/pins/:id", async (request, reply) => {
+    const params = (request.params ?? {}) as { id?: string };
+    const body = (request.body ?? {}) as { text?: unknown; source?: unknown };
+    const now = Date.now();
+    try {
+      const result = updateRoomPin(p, String(params.id ?? ""), body, now);
+      if (!result) return reply.code(404).send({ error: "这张剪报已经不在墙上了。" });
+      broadcast({ type: "room", scope: "shelf", at: now });
+      return { pin: result.pin, shelf: toShelfView(result.shelf) };
+    } catch (error) {
+      if (error instanceof ShelfValidationError) return reply.code(400).send({ error: error.message });
+      throw error;
+    }
+  });
+
+  app.delete("/api/room/pins/:id", async (request) => {
+    const params = (request.params ?? {}) as { id?: string };
+    const now = Date.now();
+    const { shelf, removed } = removeRoomPin(p, String(params.id ?? ""), now);
+    if (removed) broadcast({ type: "room", scope: "shelf", at: now });
+    return { ok: true, removed, shelf: toShelfView(shelf) };
+  });
+
+  app.get("/api/room/pins/file/:file", async (request, reply) => {
+    const params = (request.params ?? {}) as { file?: string };
+    const file = String(params.file ?? "");
+    if (!PIN_FILE_RE.test(file)) return reply.code(400).send({ error: "文件名不合法。" });
+    const resolved = resolvePinFile(p, file);
+    if (!resolved) return reply.code(404).send({ error: "照片找不到了。" });
+    reply.header("Content-Type", resolved.mime);
+    reply.header("Cache-Control", "private, max-age=31536000");
+    return reply.send(fs.readFileSync(resolved.path));
   });
 
   app.get("/api/room/catalog", async () => {
@@ -289,7 +402,7 @@ export function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDeps): v
     const { record } = settleSession(p, config, env, now, Boolean(body.completed));
     broadcast({ type: "room", scope: "session", at: now });
     return {
-      snapshot: buildRoomSnapshot(p, config, now),
+      snapshot: snapshotAndNotify(config, now),
       record,
     };
   });

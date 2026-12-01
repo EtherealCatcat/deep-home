@@ -11,6 +11,8 @@ import type {
   Reminder,
   RoomCoexistGesture,
   RoomInteractionResult,
+  RoomPin,
+  RoomShelfView,
   RoomSnapshot,
   RoomWeather,
   SettingsPayload,
@@ -182,6 +184,27 @@ export const api = {
     request<{ ok: boolean; unreadDeskReplies: number }>("/api/room/desk/seen", {
       method: "POST",
     }),
+  roomShelf: () =>
+    request<{ shelf: RoomShelfView; unreadKeepsakes: number }>("/api/room/shelf"),
+  roomShelfSeen: () =>
+    request<{ ok: boolean; unreadKeepsakes: number }>("/api/room/shelf/seen", {
+      method: "POST",
+    }),
+  roomAddPin: (payload: { kind: "quote" | "photo"; text?: string; source?: string; dataUrl?: string }) =>
+    request<{ pin: RoomPin; shelf: RoomShelfView }>("/api/room/pins", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  roomUpdatePin: (id: string, payload: { text?: string; source?: string }) =>
+    request<{ pin: RoomPin; shelf: RoomShelfView }>(`/api/room/pins/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  roomDeletePin: (id: string) =>
+    request<{ ok: boolean; removed: boolean; shelf: RoomShelfView }>(
+      `/api/room/pins/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
   roomInteract: (payload: { action: string; weather?: RoomWeather; gesture?: RoomCoexistGesture }) =>
     request<RoomInteractionResult>("/api/room/interact", {
       method: "POST",

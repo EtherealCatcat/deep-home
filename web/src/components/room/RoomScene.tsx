@@ -1,9 +1,10 @@
 import { useCallback, useRef, type CSSProperties, type MouseEvent } from "react";
 import { assetUrl } from "../../api";
-import type { RoomDeskState, RoomEnvState, RoomLiveView, RoomWeather } from "../../types";
+import type { RoomDeskState, RoomEnvState, RoomLiveView, RoomShelfView, RoomWeather } from "../../types";
 import { StickerImage } from "../StickerImage";
 import { AvatarPresencePin, getPinAnchorPoint } from "./AvatarPresencePin";
 import { DeskItemSvg } from "./DeskDrawer";
+import { KeepsakeSvg } from "./ShelfDrawer";
 import {
   LAMP_POOL_CENTER,
   LAMP_SHADE_CENTER,
@@ -387,6 +388,103 @@ function DeskArtifactsLayer({
   );
 }
 
+/** Layer 3c：时间陈列架纪念物（置物架 / 鱼缸 / 窗台）与软木板剪报微缩图 */
+function ShelfKeepsakesLayer({
+  shelf,
+  unreadKeepsakes,
+}: {
+  shelf: RoomShelfView;
+  unreadKeepsakes: number;
+}) {
+  const shelfItems = shelf.keepsakes.filter((k) => k.spot === "shelf");
+  const tankItems = shelf.keepsakes.filter((k) => k.spot === "tank");
+  const windowItems = shelf.keepsakes.filter((k) => k.spot === "window");
+  const previewPins = shelf.pins.slice(0, 4);
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[3] overflow-hidden" aria-hidden="true">
+      {/* 置物架纪念物 */}
+      {shelfItems.map((item, idx) => {
+        const slot = STAGE_SLOTS.shelfKeepsakes[idx];
+        if (!slot) return null;
+        return (
+          <div
+            key={item.id}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+          >
+            <KeepsakeSvg
+              iconKey={item.iconKey}
+              className="h-5 w-5 drop-shadow-[0_2px_2px_rgba(47,42,36,0.2)] sm:h-6 sm:w-6"
+            />
+          </div>
+        );
+      })}
+
+      {/* 鱼缸底纪念物（贝壳 / 鹅卵石） */}
+      {tankItems.map((item, idx) => {
+        const slot = STAGE_SLOTS.tankKeepsakes[idx];
+        if (!slot) return null;
+        return (
+          <div
+            key={item.id}
+            className="absolute -translate-x-1/2 -translate-y-1/2 opacity-90"
+            style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+          >
+            <KeepsakeSvg iconKey={item.iconKey} className="h-4 w-4 sm:h-5 sm:w-5" />
+          </div>
+        );
+      })}
+
+      {/* 窗台纪念物（小绿植 / 玻璃棱镜） */}
+      {windowItems.map((item, idx) => {
+        const slot = STAGE_SLOTS.windowKeepsakes[idx];
+        if (!slot) return null;
+        return (
+          <div
+            key={item.id}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+          >
+            <KeepsakeSvg
+              iconKey={item.iconKey}
+              className="h-5 w-5 drop-shadow-[0_2px_2px_rgba(47,42,36,0.2)] sm:h-6 sm:w-6"
+            />
+          </div>
+        );
+      })}
+
+      {/* 新长出未查看物件的暖金色星点 */}
+      {unreadKeepsakes > 0 ? (
+        <div className="absolute" style={{ left: "81.2%", top: "16.8%" }}>
+          <span className="soft-pulse inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#fffaf0]/95 text-[10px] text-gold shadow-sm">
+            ✦
+          </span>
+        </div>
+      ) : null}
+
+      {/* 软木板上的微缩纸片/拍立得 */}
+      {previewPins.length > 0 ? (
+        <div
+          className="absolute grid grid-cols-2 gap-1 p-1.5"
+          style={rectStyle(STAGE_SLOTS.corkboard)}
+        >
+          {previewPins.map((pin, idx) => (
+            <div
+              key={pin.id}
+              className={`h-full w-full rounded-[2px] border shadow-[0_1px_2px_rgba(47,42,36,0.2)] ${
+                pin.kind === "photo"
+                  ? "border-paper-light bg-[#f8f3ea]"
+                  : "border-[#cbb68c] bg-[#fbf0cf]"
+              } ${idx % 2 === 0 ? "-rotate-3" : "rotate-2"}`}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Layer 4：全局光影氛围层（窗光斜射、昼夜色温、台灯暖光光锥、深夜鱼缸微光） */
 function LightingAtmosphereLayer({
   env,
@@ -588,6 +686,8 @@ export function RoomScene({
   live,
   desk,
   unreadDeskReplies,
+  shelf,
+  unreadKeepsakes,
   feedback,
   onInteract,
 }: {
@@ -595,9 +695,11 @@ export function RoomScene({
   live: RoomLiveView;
   desk: RoomDeskState;
   unreadDeskReplies: number;
+  shelf: RoomShelfView;
+  unreadKeepsakes: number;
   feedback: RoomFeedbackBubble | null;
   onInteract: (
-    action: "toggle_lamp" | "toggle_window" | "toggle_record" | "feed_fish" | "poke" | "shelf" | "desk",
+    action: "toggle_lamp" | "toggle_window" | "toggle_record" | "feed_fish" | "poke" | "shelf" | "corkboard" | "desk",
   ) => void;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -650,6 +752,9 @@ export function RoomScene({
       {/* Layer 3b: 书桌留物、便利贴与回条角标 */}
       <DeskArtifactsLayer desk={desk} unreadDeskReplies={unreadDeskReplies} />
 
+      {/* Layer 3c: 纪念物陈列架与软木板微缩剪报 */}
+      <ShelfKeepsakesLayer shelf={shelf} unreadKeepsakes={unreadKeepsakes} />
+
       {/* Layer 4 (光影): 窗光束、昼夜色温、台灯暖光光锥、深夜鱼缸微光 */}
       <LightingAtmosphereLayer env={env} live={live} />
 
@@ -679,10 +784,17 @@ export function RoomScene({
         />
         <HotspotButton
           rect={STAGE_HOTSPOTS.shelf}
-          label="墙面置物架"
-          hint="以后会放纪念品"
+          label={shelf.keepsakes.length > 0 ? `陈列架 · ${shelf.keepsakes.length} 件纪念物` : "墙面置物架"}
+          hint="点击查看纪念物"
           labelPos="bottom"
           onClick={() => onInteract("shelf")}
+        />
+        <HotspotButton
+          rect={STAGE_HOTSPOTS.corkboard}
+          label={shelf.pins.length > 0 ? `软木板 · ${shelf.pins.length} 张剪报` : "软木板"}
+          hint="钉一句话或一张照片"
+          labelPos="bottom"
+          onClick={() => onInteract("corkboard")}
         />
         <HotspotButton
           rect={STAGE_HOTSPOTS.record}

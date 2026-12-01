@@ -4,6 +4,7 @@ import {
   Disc3,
   Gift,
   LampDesk,
+  Sparkles,
   StickyNote,
   Sun,
   Volume2,
@@ -25,6 +26,7 @@ import { AmbientAudioEngine, loadAudioPrefs, saveAudioPrefs } from "./AmbientAud
 import { CoexistBar } from "./CoexistBar";
 import { DeskDrawer } from "./DeskDrawer";
 import { RoomScene, type RoomFeedbackBubble } from "./RoomScene";
+import { ShelfDrawer } from "./ShelfDrawer";
 
 const WEATHER_OPTIONS: { value: RoomWeather; label: string; icon: typeof Sun }[] = [
   { value: "clear", label: "晴朗", icon: Sun },
@@ -47,6 +49,8 @@ export function RoomView({
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [catalog, setCatalog] = useState<DeskCatalogItem[]>([]);
   const [deskOpen, setDeskOpen] = useState(false);
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const [shelfTab, setShelfTab] = useState<"shelf" | "pinboard">("shelf");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<RoomFeedbackBubble | null>(null);
   const [audioPrefs, setAudioPrefs] = useState(loadAudioPrefs);
@@ -80,24 +84,34 @@ export function RoomView({
     void refreshRoom();
   }, [refreshRoom, roomTick, status?.rhythm.phase]);
 
-  // 页面可见且有未读回条时，延迟 600ms 自动标记已读并清除侧栏角标
+  // 页面可见且有未读回条或新纪念物时，延迟 600ms 自动标记已读并清除侧栏角标
   useEffect(() => {
-    if (!snapshot || snapshot.unreadDeskReplies <= 0) return;
+    if (!snapshot) return;
+    const hasUnreadDesk = snapshot.unreadDeskReplies > 0;
+    const hasUnreadShelf = snapshot.unreadKeepsakes > 0;
+    if (!hasUnreadDesk && !hasUnreadShelf) return;
 
     const markSeen = () => {
       if (document.visibilityState !== "visible") return;
-      void api
-        .roomDeskSeen()
+      const tasks: Promise<unknown>[] = [];
+      if (hasUnreadDesk) tasks.push(api.roomDeskSeen());
+      if (hasUnreadShelf) tasks.push(api.roomShelfSeen());
+      void Promise.all(tasks)
         .then(() => {
           setSnapshot((prev) =>
             prev
               ? {
                   ...prev,
                   unreadDeskReplies: 0,
+                  unreadKeepsakes: 0,
                   desk: {
                     ...prev.desk,
                     replies: prev.desk.replies.map((r) => ({ ...r, seen: true })),
                     notes: prev.desk.notes.map((n) => ({ ...n, seenByOwner: true })),
+                  },
+                  shelf: {
+                    ...prev.shelf,
+                    keepsakes: prev.shelf.keepsakes.map((k) => ({ ...k, seen: true })),
                   },
                 }
               : prev,
@@ -116,7 +130,7 @@ export function RoomView({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [snapshot?.unreadDeskReplies, onRoomSeen]);
+  }, [snapshot?.unreadDeskReplies, snapshot?.unreadKeepsakes, onRoomSeen]);
 
   useEffect(() => {
     const engine = new AmbientAudioEngine();
@@ -163,15 +177,25 @@ export function RoomView({
         | "feed_fish"
         | "poke"
         | "shelf"
+        | "corkboard"
         | "desk",
       weather?: RoomWeather,
     ) => {
       if (action === "shelf") {
-        pushFeedback({ text: "置物架还空着，以后会放她捡来的纪念品" });
+        setShelfTab("shelf");
+        setShelfOpen((v) => (shelfTab === "shelf" ? !v : true));
+        setDeskOpen(false);
+        return;
+      }
+      if (action === "corkboard") {
+        setShelfTab("pinboard");
+        setShelfOpen((v) => (shelfTab === "pinboard" ? !v : true));
+        setDeskOpen(false);
         return;
       }
       if (action === "desk") {
         setDeskOpen((v) => !v);
+        setShelfOpen(false);
         return;
       }
       setBusy(true);
@@ -292,6 +316,59 @@ export function RoomView({
     [pushFeedback, showToast],
   );
 
+  const handleAddPin = useCallback(
+    async (payload: { kind: "quote" | "photo"; text?: string; source?: string; dataUrl?: string }): Promise<boolean> => {
+      setBusy(true);
+      try {
+        const res = await api.roomAddPin(payload);
+        setSnapshot((prev) => (prev ? { ...prev, shelf: res.shelf } : prev));
+        pushFeedback({
+          text: payload.kind === "photo" ? "把照片钉在了软木板上" : "把这句话钉在了软木板上",
+        });
+        return true;
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "没能钉到软木板上。", "error");
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [pushFeedback, showToast],
+  );
+
+  const handleUpdatePin = useCallback(
+    async (id: string, payload: { text?: string; source?: string }): Promise<boolean> => {
+      setBusy(true);
+      try {
+        const res = await api.roomUpdatePin(id, payload);
+        setSnapshot((prev) => (prev ? { ...prev, shelf: res.shelf } : prev));
+        return true;
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "修改剪报失败。", "error");
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [showToast],
+  );
+
+  const handleDeletePin = useCallback(
+    async (id: string) => {
+      setBusy(true);
+      try {
+        const res = await api.roomDeletePin(id);
+        setSnapshot((prev) => (prev ? { ...prev, shelf: res.shelf } : prev));
+        pushFeedback({ text: "已经从软木板上取下来了" });
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "取下剪报失败。", "error");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [pushFeedback, showToast],
+  );
+
   if (!snapshot) {
     return (
       <div className="mx-auto max-w-4xl px-6 py-8">
@@ -300,7 +377,7 @@ export function RoomView({
     );
   }
 
-  const { env, live, desk, unreadDeskReplies, recentSessions, stats } = snapshot;
+  const { env, live, desk, unreadDeskReplies, shelf, unreadKeepsakes, recentSessions, stats } = snapshot;
   const herName = status?.name || "她";
   const ownerName = status?.ownerTitle || "你";
   const latestReply = desk.replies[0];
@@ -354,7 +431,10 @@ export function RoomView({
           <button
             type="button"
             disabled={busy}
-            onClick={() => setDeskOpen((v) => !v)}
+            onClick={() => {
+              setDeskOpen((v) => !v);
+              setShelfOpen(false);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[12px] transition ${
               deskOpen || unreadDeskReplies > 0
                 ? "border-coral/40 bg-coral/10 font-medium text-coral-deep"
@@ -365,6 +445,26 @@ export function RoomView({
             <span>留点东西 / 贴便签</span>
             {unreadDeskReplies > 0 ? (
               <span className="h-2 w-2 rounded-full bg-coral soft-pulse" />
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setShelfOpen((v) => !v);
+              setDeskOpen(false);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[12px] transition ${
+              shelfOpen || unreadKeepsakes > 0
+                ? "border-gold/45 bg-gold/12 font-medium text-[#876529]"
+                : "border-line/70 text-ink-soft hover:text-ink"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>陈列架 & 软木板</span>
+            {unreadKeepsakes > 0 ? (
+              <span className="h-2 w-2 rounded-full bg-gold soft-pulse" />
             ) : null}
           </button>
 
@@ -463,12 +563,28 @@ export function RoomView({
         onDeleteNote={handleDeleteNote}
       />
 
+      {/* 时间陈列架 & 墙面软木板抽屉 */}
+      <ShelfDrawer
+        open={shelfOpen}
+        tab={shelfTab}
+        shelf={shelf}
+        busy={busy}
+        herName={herName}
+        onTabChange={setShelfTab}
+        onClose={() => setShelfOpen(false)}
+        onAddPin={handleAddPin}
+        onUpdatePin={handleUpdatePin}
+        onDeletePin={handleDeletePin}
+      />
+
       {/* 五层微缩房间舞台 */}
       <RoomScene
         env={env}
         live={live}
         desk={desk}
         unreadDeskReplies={unreadDeskReplies}
+        shelf={shelf}
+        unreadKeepsakes={unreadKeepsakes}
         feedback={feedback}
         onInteract={(action) => void handleInteract(action)}
       />

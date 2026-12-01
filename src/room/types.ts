@@ -121,11 +121,66 @@ export interface RoomDeskState {
   updatedAt: number;
 }
 
+export type KeepsakeSpot = "shelf" | "tank" | "window";
+
+export interface KeepsakeDef {
+  id: string;
+  name: string;
+  spot: KeepsakeSpot;
+  iconKey: string;
+  story: string;
+}
+
+export interface UnlockedKeepsake {
+  id: string;
+  unlockedAt: number;
+  date: string;
+  seen: boolean;
+}
+
+/** 返回给前端的纪念物：已解锁记录 + 目录展示信息 */
+export interface KeepsakeView extends UnlockedKeepsake {
+  name: string;
+  spot: KeepsakeSpot;
+  iconKey: string;
+  story: string;
+}
+
+export interface RoomPin {
+  id: string;
+  kind: "quote" | "photo";
+  text: string;
+  source?: string;
+  imageFile?: string;
+  createdAt: number;
+  dayKey: string;
+}
+
+export interface RoomShelfState {
+  keepsakes: UnlockedKeepsake[];
+  pins: RoomPin[];
+  updatedAt: number;
+}
+
+export interface RoomShelfView {
+  keepsakes: KeepsakeView[];
+  pins: RoomPin[];
+  updatedAt: number;
+}
+
+export const DEFAULT_ROOM_SHELF: RoomShelfState = {
+  keepsakes: [],
+  pins: [],
+  updatedAt: 0,
+};
+
 export interface RoomSnapshot {
   env: RoomEnvState;
   live: RoomLiveView;
   desk: RoomDeskState;
   unreadDeskReplies: number;
+  shelf: RoomShelfView;
+  unreadKeepsakes: number;
   recentSessions: CoexistSessionRecord[];
   stats: {
     todayMinutes: number;

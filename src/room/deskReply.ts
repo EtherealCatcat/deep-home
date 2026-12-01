@@ -19,6 +19,7 @@ import {
   saveRoomDesk,
 } from "./desk.js";
 import { findDeskCatalogItem } from "./items.js";
+import { syncRoomKeepsakes } from "./shelf.js";
 import type { DeskReplyEntry, RoomDeskState } from "./types.js";
 
 export const DESK_REPLY_MIN_DELAY_MS = 15 * 60_000;
@@ -282,7 +283,9 @@ export async function maybeRunDeskReply(
     };
 
     saveRoomDesk(paths, nextDesk);
+    const { added } = syncRoomKeepsakes(paths, config, now);
     emit({ type: "room", scope: "desk", at: now });
+    if (added.length > 0) emit({ type: "room", scope: "shelf", at: now });
     onChange();
     return { ran: true, entry };
   } catch {
