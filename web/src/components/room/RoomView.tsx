@@ -292,7 +292,7 @@ export function RoomView({
         </div>
       </div>
 
-      {/* 纸绘微缩房间 SVG */}
+      {/* 五层微缩房间舞台 */}
       <RoomScene
         env={env}
         live={live}

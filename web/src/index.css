@@ -426,3 +426,410 @@
   mix-blend-mode: multiply;
 }
 }
+
+/* ---------- room stage animations ---------- */
+
+@keyframes room-pin-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes room-pin-sway {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-2px) rotate(-2.2deg);
+  }
+  70% {
+    transform: translateY(-2px) rotate(2.2deg);
+  }
+}
+
+@keyframes room-pin-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(0.86);
+    opacity: 0.5;
+  }
+}
+
+@keyframes room-pin-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.65);
+    opacity: 0.65;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes room-pin-bounce {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  22% {
+    transform: translateY(2px) scale(1.08, 0.91);
+  }
+  52% {
+    transform: translateY(-9px) scale(0.95, 1.07);
+  }
+  76% {
+    transform: translateY(1px) scale(1.03, 0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes room-tuck-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes room-zzz-float {
+  0% {
+    transform: translate(0, 4px) scale(0.85);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(7px, -11px) scale(1.08);
+    opacity: 0;
+  }
+}
+
+@keyframes room-steam-rise {
+  0% {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.62;
+  }
+  100% {
+    transform: translateY(-7px);
+    opacity: 0;
+  }
+}
+
+@keyframes room-note-float {
+  0% {
+    transform: translate(0, 4px) rotate(-6deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(8px, -18px) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+@keyframes room-fish-swim {
+  0% {
+    transform: translate(26px, 34px) scaleX(-1);
+  }
+  44% {
+    transform: translate(92px, 30px) scaleX(-1);
+  }
+  50% {
+    transform: translate(94px, 34px) scaleX(1);
+  }
+  94% {
+    transform: translate(28px, 39px) scaleX(1);
+  }
+  100% {
+    transform: translate(26px, 34px) scaleX(-1);
+  }
+}
+
+@keyframes room-bubble-rise {
+  0% {
+    transform: translate(0, 6px) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.78;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(2px, -44px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes room-food-drop {
+  0% {
+    transform: translateY(0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+
+@keyframes room-rain-fall {
+  0% {
+    transform: translate(10px, -42px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.72;
+  }
+  85% {
+    opacity: 0.62;
+  }
+  100% {
+    transform: translate(-18px, 68px);
+    opacity: 0;
+  }
+}
+
+@keyframes room-cloud-drift {
+  0%,
+  100% {
+    transform: translateX(-8px);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+@keyframes room-sea-shimmer {
+  0%,
+  100% {
+    transform: translateX(-3px);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+@keyframes room-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes room-breeze-drift {
+  0% {
+    stroke-dasharray: 220;
+    stroke-dashoffset: 220;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.65;
+  }
+  75% {
+    opacity: 0.45;
+  }
+  100% {
+    stroke-dasharray: 220;
+    stroke-dashoffset: -220;
+    opacity: 0;
+  }
+}
+
+@keyframes room-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes room-feedback-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.room-pin-float {
+  animation: room-pin-float 4.4s ease-in-out infinite;
+}
+
+.room-pin-sway {
+  animation: room-pin-sway 4.2s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.room-pin-shadow {
+  animation: room-pin-shadow 4.4s ease-in-out infinite;
+}
+
+.room-pin-ripple {
+  animation: room-pin-ripple 3.6s ease-out infinite;
+}
+
+.room-pin-bounce {
+  animation: room-pin-bounce 620ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+  transform-origin: bottom center;
+}
+
+.room-tuck-ripple {
+  animation: room-tuck-ripple 850ms ease-out 1 forwards;
+}
+
+.room-zzz-1 {
+  animation: room-zzz-float 3.2s ease-in-out infinite;
+}
+
+.room-zzz-2 {
+  animation: room-zzz-float 3.2s ease-in-out 1.4s infinite;
+}
+
+.room-steam-1 {
+  animation: room-steam-rise 2.8s ease-in-out infinite;
+}
+
+.room-steam-2 {
+  animation: room-steam-rise 2.8s ease-in-out 1.2s infinite;
+}
+
+.room-note-1 {
+  animation: room-note-float 2.6s ease-out infinite;
+}
+
+.room-note-2 {
+  animation: room-note-float 2.6s ease-out 1.25s infinite;
+}
+
+.room-fish-swim {
+  animation: room-fish-swim 11s ease-in-out infinite;
+}
+
+.room-bubble-1 {
+  animation: room-bubble-rise 4.6s ease-in infinite;
+}
+
+.room-bubble-2 {
+  animation: room-bubble-rise 5.4s ease-in 1.8s infinite;
+}
+
+.room-bubble-3 {
+  animation: room-bubble-rise 6.1s ease-in 3.2s infinite;
+}
+
+.room-bubble-fast-1 {
+  animation: room-bubble-rise 2.1s ease-in infinite;
+}
+
+.room-bubble-fast-2 {
+  animation: room-bubble-rise 2.4s ease-in 0.55s infinite;
+}
+
+.room-bubble-fast-3 {
+  animation: room-bubble-rise 2.2s ease-in 1.1s infinite;
+}
+
+.room-food-drop {
+  animation: room-food-drop 2.4s ease-in infinite;
+}
+
+.room-rain-1 {
+  animation: room-rain-fall 1.25s linear infinite;
+}
+
+.room-rain-2 {
+  animation: room-rain-fall 1.25s linear 0.62s infinite;
+}
+
+.room-cloud-drift {
+  animation: room-cloud-drift 18s ease-in-out infinite;
+}
+
+.room-sea-shimmer {
+  animation: room-sea-shimmer 5.2s ease-in-out infinite;
+}
+
+.room-star-1 {
+  animation: room-star-twinkle 3.4s ease-in-out infinite;
+}
+
+.room-star-2 {
+  animation: room-star-twinkle 4.2s ease-in-out 1.6s infinite;
+}
+
+.room-breeze-1 {
+  animation: room-breeze-drift 5.6s ease-in-out infinite;
+}
+
+.room-breeze-2 {
+  animation: room-breeze-drift 6.4s ease-in-out 2.4s infinite;
+}
+
+.room-vinyl-spin {
+  animation: room-vinyl-spin 4.2s linear infinite;
+}
+
+.room-feedback-pop {
+  animation: room-feedback-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-pin-float,
+  .room-pin-sway,
+  .room-pin-shadow,
+  .room-pin-ripple,
+  .room-zzz-1,
+  .room-zzz-2,
+  .room-steam-1,
+  .room-steam-2,
+  .room-note-1,
+  .room-note-2,
+  .room-fish-swim,
+  .room-bubble-1,
+  .room-bubble-2,
+  .room-bubble-3,
+  .room-rain-1,
+  .room-rain-2,
+  .room-cloud-drift,
+  .room-sea-shimmer,
+  .room-star-1,
+  .room-star-2,
+  .room-breeze-1,
+  .room-breeze-2,
+  .room-vinyl-spin {
+    animation: none !important;
+  }
+}
