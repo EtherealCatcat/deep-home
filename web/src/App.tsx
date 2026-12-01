@@ -8,6 +8,7 @@ import type { ChatMessage, Page, ServerEvent, Status } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ChatView } from "./components/ChatView";
 import { TodayView } from "./components/TodayView";
+import { RoomView } from "./components/room/RoomView";
 import { MemoryView } from "./components/MemoryView";
 import { DiaryView } from "./components/DiaryView";
 import { PersonaView } from "./components/PersonaView";
@@ -18,7 +19,7 @@ import { ChangelogDialog } from "./components/ChangelogDialog";
 
 type ToastKind = "info" | "error";
 
-const pages: Page[] = ["chat", "today", "memory", "diary", "persona", "growth", "settings", "debug"];
+const pages: Page[] = ["chat", "today", "room", "memory", "diary", "persona", "growth", "settings", "debug"];
 
 function pageFromHash(): Page {
   const value = window.location.hash.replace(/^#/, "") as Page;
@@ -35,6 +36,7 @@ export default function App() {
   const [avatarCustom, setAvatarCustom] = useState(false);
   const [connected, setConnected] = useState(false);
   const [timelineTick, setTimelineTick] = useState(0);
+  const [roomTick, setRoomTick] = useState(0);
   const [toast, setToast] = useState<{ text: string; kind: ToastKind } | null>(null);
   const toastTimer = useRef<number | null>(null);
   const pageRef = useRef<Page>(page);
@@ -234,6 +236,9 @@ export default function App() {
         case "timeline":
           setTimelineTick((value) => value + 1);
           break;
+        case "room":
+          setRoomTick((value) => value + 1);
+          break;
         case "diary":
           showToast("她写完了今天的日记。");
           void notifyDiary();
@@ -372,6 +377,8 @@ export default function App() {
           />
         ) : page === "today" ? (
           <TodayView status={status} showToast={showToast} timelineTick={timelineTick} />
+        ) : page === "room" ? (
+          <RoomView status={status} roomTick={roomTick} showToast={showToast} />
         ) : page === "memory" ? (
           <MemoryView showToast={showToast} />
         ) : page === "diary" ? (

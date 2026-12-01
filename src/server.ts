@@ -41,6 +41,7 @@ import { startWakeWatcher, wakeStats } from "./wake.js";
 import { backupFile, exists, listFiles, readText, writeText } from "./store.js";
 import { formatClock, nextClockTs, weekdayCN } from "./time.js";
 import type { ServerEvent } from "./events.js";
+import { registerRoomRoutes } from "./room/routes.js";
 
 const root = dataRoot();
 const p = paths(root);
@@ -532,6 +533,8 @@ app.get("/api/usage", async () => ({
 }));
 
 app.get("/api/stickers", async () => ({ stickers: listStickers(p) }));
+
+registerRoomRoutes(app, { paths: p, getConfig: () => config, broadcast });
 
 app.get("/api/own", async () => {
   const state = loadOwn(p);

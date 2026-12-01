@@ -16,6 +16,7 @@ export interface Paths {
   chat: string;
   sessions: string;
   state: string;
+  room: string;
   web: string;
   stickers: string;
   backups: string;
@@ -55,6 +56,7 @@ export function paths(root = dataRoot()): Paths {
     chat: path.join(root, "chat", "main"),
     sessions: path.join(root, "sessions"),
     state: path.join(root, "state"),
+    room: path.join(root, "room"),
     web: path.join(root, "web"),
     stickers: path.join(root, "stickers"),
     backups: path.join(root, "backups"),
@@ -74,6 +76,7 @@ export function ensureLayout(p: Paths): void {
     p.chat,
     p.sessions,
     p.state,
+    p.room,
     p.web,
     p.stickers,
     p.backups,

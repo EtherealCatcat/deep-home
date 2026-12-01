@@ -58,4 +58,5 @@ export type ServerEvent =
   | { type: "error"; message: string; kind?: string; retryable?: boolean; at?: number }
   | { type: "done"; turnId: string }
   | { type: "diary"; day: string }
-  | { type: "burst_cancel"; from: number };
+  | { type: "burst_cancel"; from: number }
+  | { type: "room"; scope: "state" | "desk" | "shelf" | "session"; at: number };

@@ -3,6 +3,7 @@ import {
   Brain,
   Bug,
   Feather,
+  Home,
   MessageCircle,
   Settings2,
   Sprout,
@@ -15,6 +16,7 @@ import { WhaleAvatar } from "./ui";
 const items: { page: Page; label: string; icon: LucideIcon }[] = [
   { page: "chat", label: "聊天", icon: MessageCircle },
   { page: "today", label: "今天", icon: Sun },
+  { page: "room", label: "房间", icon: Home },
   { page: "memory", label: "记忆", icon: Brain },
   { page: "diary", label: "日记", icon: BookOpen },
   { page: "persona", label: "人设", icon: Feather },

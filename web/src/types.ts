@@ -1,6 +1,7 @@
 export type Page =
   | "chat"
   | "today"
+  | "room"
   | "memory"
   | "diary"
   | "persona"
@@ -207,7 +208,93 @@ export type ServerEvent =
   | { type: "error"; message: string; kind?: string; retryable?: boolean; at?: number }
   | { type: "done"; turnId: string }
   | { type: "diary"; day: string }
-  | { type: "burst_cancel"; from: number };
+  | { type: "burst_cancel"; from: number }
+  | { type: "room"; scope: "state" | "desk" | "shelf" | "session"; at: number };
+
+export type RoomWeather = "clear" | "breeze" | "rain" | "sea";
+export type RoomTimeOfDay = "dawn" | "morning" | "afternoon" | "dusk" | "night";
+export type RoomAnchor = "window" | "desk" | "tank" | "record" | "bed" | "shelf";
+export type CoexistMode = "25m" | "45m" | "endless";
+export type RoomCoexistGesture = "water" | "stretch" | "glimpse";
+
+export type RoomPosture =
+  | "sleeping"
+  | "waking_bed"
+  | "sleepy_bed"
+  | "desk_reading"
+  | "desk_doodling"
+  | "desk_tea"
+  | "tank_watching"
+  | "record_vibe"
+  | "window_gazing"
+  | "bed_curled"
+  | "coexisting";
+
+export interface ActiveCoexistSession {
+  id: string;
+  mode: CoexistMode;
+  startedAt: number;
+  targetEndAt: number | null;
+  gestures: number;
+}
+
+export interface RoomEnvState {
+  lampOn: boolean;
+  windowOpen: boolean;
+  weather: RoomWeather;
+  recordPlaying: boolean;
+  lastFishFedAt: number;
+  lastTuckedAt: number;
+  lastPokeAt: number;
+  activeSession: ActiveCoexistSession | null;
+  updatedAt: number;
+}
+
+export interface CoexistSessionRecord {
+  id: string;
+  dayKey: string;
+  mode: CoexistMode;
+  startedAt: number;
+  endedAt: number;
+  durationSec: number;
+  completed: boolean;
+  weather: RoomWeather;
+  gestures: number;
+  note: string;
+}
+
+export interface RoomLiveView {
+  timeOfDay: RoomTimeOfDay;
+  posture: RoomPosture;
+  anchor: RoomAnchor;
+  caption: string;
+  ambientHint: string;
+  rhythmPhase: Phase;
+  moodTone: "bright" | "calm" | "low";
+  canPoke: boolean;
+  tuckedRecently: boolean;
+  fishFedRecently: boolean;
+}
+
+export interface RoomSnapshot {
+  env: RoomEnvState;
+  live: RoomLiveView;
+  recentSessions: CoexistSessionRecord[];
+  stats: {
+    todayMinutes: number;
+    totalMinutes: number;
+    totalSessions: number;
+  };
+}
+
+export interface RoomInteractionResult {
+  snapshot: RoomSnapshot;
+  feedback: {
+    text: string;
+    sticker?: { name: string; url: string };
+    animation?: "bubbles" | "lamp" | "breeze" | "tuck" | "ripple";
+  };
+}
 
 export interface TimelineLink {
   /** 跟随重定向后的最终地址；webRead 已保证是公开 http/https。 */

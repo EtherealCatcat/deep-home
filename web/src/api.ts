@@ -8,6 +8,10 @@ import type {
   MemorySnapshot,
   Relationship,
   Reminder,
+  RoomCoexistGesture,
+  RoomInteractionResult,
+  RoomSnapshot,
+  RoomWeather,
   SettingsPayload,
   Sticker,
   Status,
@@ -30,7 +34,7 @@ export function isTauri(): boolean {
 export function assetUrl(url: string): string {
   if (!url) return url;
   if (/^(https?:|data:|blob:)/.test(url)) return url;
-  if (url.startsWith("/api/")) return `${API_BASE}${url}`;
+  if (url.startsWith("/api/") || url.startsWith("/stickers/")) return `${API_BASE}${url}`;
   // /avatar.png 这类前端打包资源仍按页面相对路径解析。
   return url;
 }
@@ -156,6 +160,22 @@ export const api = {
     request<{ ok: boolean; added: number }>("/api/relationship/backfill", { method: "POST" }),
   reaction: (text: string) =>
     request<{ ok: boolean }>("/api/reaction", { method: "POST", body: JSON.stringify({ text }) }),
+  room: () => request<RoomSnapshot>("/api/room"),
+  roomInteract: (payload: { action: string; weather?: RoomWeather; gesture?: RoomCoexistGesture }) =>
+    request<RoomInteractionResult>("/api/room/interact", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  roomCoexistStart: (mode: "25m" | "45m" | "endless") =>
+    request<RoomSnapshot>("/api/room/coexist/start", {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
+  roomCoexistStop: (completed = false) =>
+    request<{ snapshot: RoomSnapshot; record: unknown }>("/api/room/coexist/stop", {
+      method: "POST",
+      body: JSON.stringify({ completed }),
+    }),
 };
 
 export function formatTime(ts: number): string {
