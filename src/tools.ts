@@ -154,7 +154,7 @@ const TOOLS: ToolDefinition[] = [
       const kind = (str(args, "kind") || (ctx.scene === "own" ? "care" : "owner")) as "owner" | "care";
       const reminder = addReminder(ctx.paths, ctx.config, { text, dueAt, kind });
       appendTimeline(ctx.paths, ctx.config, { kind: "remind", text: `记下提醒：${text}`, ts: ctx.now });
-      return `记下了，${new Date(reminder.dueAt).toLocaleString("zh-CN", { timeZone: ctx.config.behavior.timezone })} 提醒。`;
+      return `记下了（id: ${reminder.id}），${new Date(reminder.dueAt).toLocaleString("zh-CN", { timeZone: ctx.config.behavior.timezone })} 提醒。`;
     },
   },
   {
@@ -168,16 +168,24 @@ const TOOLS: ToolDefinition[] = [
   },
   {
     name: "reminder_done",
-    description: "把一条提醒标记为做完了。",
+    description: "把一条提醒标记为做完了。id 可从 <此刻> 的【惦记着】或先调用 reminders 工具获取。",
     scenes: ["chat", "own", "diary"],
     parameters: {
       type: "object",
-      properties: { id: { type: "string", description: "提醒的 id。" } },
+      properties: { id: { type: "string", description: "提醒的 id（如 r-xxxx）。" } },
       required: ["id"],
       additionalProperties: false,
     },
     run(ctx, args) {
-      const item = markReminderDone(ctx.paths, str(args, "id"));
+      const raw = str(args, "id").replace(/^\[|\]$/g, "").trim();
+      if (!raw) return "没找到这条提醒。";
+      let item = markReminderDone(ctx.paths, raw);
+      if (!item) {
+        const matches = pendingReminders(ctx.paths).filter((r) => r.text === raw);
+        if (matches.length === 1) {
+          item = markReminderDone(ctx.paths, matches[0].id);
+        }
+      }
       return item ? `「${item.text}」做完了。` : "没找到这条提醒。";
     },
   },

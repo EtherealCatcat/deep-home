@@ -37,4 +37,16 @@ describe("chat prompt", () => {
     expect(system).not.toContain("## 你所在的地方");
     expect(buildNow(input(undefined, "own"))).not.toContain("【房间】");
   });
+
+  it("includes reminder ids in the 【惦记着】 line of buildNow", () => {
+    const base = input();
+    const out = buildNow({
+      ...base,
+      reminders: [
+        { id: "r-owner1", text: "给主人发早安", dueAt: now + 60_000, kind: "owner", status: "pending", createdAt: now },
+        { id: "r-care2", text: "继续看那本书", dueAt: now + 120_000, kind: "care", status: "pending", createdAt: now },
+      ],
+    });
+    expect(out).toContain("【惦记着】[r-owner1] 给主人发早安（答应过）；[r-care2] 继续看那本书（自己想着）");
+  });
 });

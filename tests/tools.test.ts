@@ -8,6 +8,7 @@ import type { ToolContext } from "../src/tools.js";
 import { runTool, toolsForScene } from "../src/tools.js";
 import { readTimeline } from "../src/timeline.js";
 import { saveDiary } from "../src/diaryStore.js";
+import { pendingReminders } from "../src/care.js";
 import { logicalDayKey } from "../src/schedule.js";
 import type { TimelineEvent } from "../src/types.js";
 
@@ -168,5 +169,46 @@ describe("diary_read", () => {
     expect(await runTool(ctx, "diary_read", JSON.stringify({ date: "2026-11-10" }))).toBe("十号的日记");
     expect(await runTool(ctx, "diary_read", JSON.stringify({ date: "2026-11-11" }))).toBe("2026-11-11 那天没写日记。");
     expect(await runTool(ctx, "diary_read", JSON.stringify({ date: "../config" }))).toBe("日期格式不对，请用 YYYY-MM-DD。");
+  });
+});
+
+describe("reminders & reminder_done", () => {
+  it("exposes reminder ids in remind/reminders and marks them done", async () => {
+    const ctx = context({
+      scene: "chat",
+      now: new Date("2026-11-18T10:00:00+08:00").getTime(),
+    });
+
+    const created = await runTool(ctx, "remind", JSON.stringify({ text: "记得喝水", at: "30 分钟后" }));
+    const idMatch = created.match(/id:\s*(r-[a-z0-9-]+)/);
+    expect(idMatch).not.toBeNull();
+    const id = idMatch![1];
+
+    const listText = await runTool(ctx, "reminders", "{}");
+    expect(listText).toContain(`[${id}]`);
+    expect(listText).toContain("记得喝水");
+
+    const extracted = listText.match(/\[(r-[a-z0-9-]+)\]/)?.[1];
+    expect(extracted).toBe(id);
+
+    const doneText = await runTool(ctx, "reminder_done", JSON.stringify({ id: extracted }));
+    expect(doneText).toBe("「记得喝水」做完了。");
+    expect(pendingReminders(ctx.paths)).toHaveLength(0);
+  });
+
+  it("strips brackets around id, falls back to unique text match, and rejects missing ids", async () => {
+    const ctx = context({
+      scene: "chat",
+      now: new Date("2026-11-18T10:00:00+08:00").getTime(),
+    });
+
+    const r1 = await runTool(ctx, "remind", JSON.stringify({ text: "买咖啡豆", at: "30 分钟后" }));
+    const id1 = r1.match(/id:\s*(r-[a-z0-9-]+)/)![1];
+    expect(await runTool(ctx, "reminder_done", JSON.stringify({ id: `[${id1}]` }))).toBe("「买咖啡豆」做完了。");
+
+    await runTool(ctx, "remind", JSON.stringify({ text: "给花浇水", at: "30 分钟后" }));
+    expect(await runTool(ctx, "reminder_done", JSON.stringify({ id: "给花浇水" }))).toBe("「给花浇水」做完了。");
+
+    expect(await runTool(ctx, "reminder_done", JSON.stringify({ id: "r-nonexistent" }))).toBe("没找到这条提醒。");
   });
 });

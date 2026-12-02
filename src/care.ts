@@ -134,6 +134,6 @@ export function parseDue(input: string, config: AppConfig, now = Date.now()): nu
 export function remindersText(list: Reminder[], config: AppConfig): string {
   if (!list.length) return "没有非做不可的事。";
   return list
-    .map((r) => `${formatDateTime(r.dueAt, config.behavior.timezone)} ${r.text}${r.kind === "care" ? "（自己惦记的）" : ""}`)
+    .map((r) => `[${r.id}] ${formatDateTime(r.dueAt, config.behavior.timezone)} ${r.text}${r.kind === "care" ? "（自己惦记的）" : ""}`)
     .join("；");
 }

@@ -132,7 +132,7 @@ export function buildNow(input: NowInput): string {
   if (kind !== "chat" && todaySummary) lines.push(`【今天】${todaySummary}`);
   const due = reminders.filter((r) => r.status === "pending").slice(0, 3);
   if (due.length) {
-    lines.push(`【惦记着】${due.map((r) => `${r.text}（${r.kind === "owner" ? "答应过" : "自己想着"}）`).join("；")}`);
+    lines.push(`【惦记着】${due.map((r) => `[${r.id}] ${r.text}（${r.kind === "owner" ? "答应过" : "自己想着"}）`).join("；")}`);
   }
   if (kind === "chat") {
     const last = lastOwnerAt ? humanGap(now - lastOwnerAt) : "还没说过话";
