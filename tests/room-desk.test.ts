@@ -8,12 +8,14 @@ import type { ServerEvent } from "../src/events.js";
 import { callLLM } from "../src/llm.js";
 import {
   countUnreadDeskReplies,
+  deskPromptSummary,
   loadRoomDesk,
   markDeskSeen,
   placeDeskItem,
   placeDeskNote,
 } from "../src/room/desk.js";
 import {
+  DESK_INDOOR_PASSING_DELAY_MS,
   DESK_REPLY_MIN_DELAY_MS,
   maybeRunDeskReply,
   shouldRunDeskReply,
@@ -183,7 +185,7 @@ describe("shouldRunDeskReply guards", () => {
     budgetState: "ok" as const,
   };
 
-  it("returns false when placed less than 15 minutes ago", () => {
+  it("uses 2-minute delay at desk and 90-minute passing delay elsewhere indoors", () => {
     const { config, desk } = makeWaitingDesk();
     expect(
       shouldRunDeskReply(
@@ -191,17 +193,66 @@ describe("shouldRunDeskReply guards", () => {
           config,
           desk,
           rhythmPhase: "awake",
+          anchor: "desk",
           policy: okPolicy,
           providerOk: true,
           networkOk: true,
           agentBusy: false,
         },
-        placedAt + 5 * 60_000,
+        placedAt + 60_000,
       ),
     ).toBe(false);
+
+    expect(
+      shouldRunDeskReply(
+        {
+          config,
+          desk,
+          rhythmPhase: "awake",
+          anchor: "desk",
+          policy: okPolicy,
+          providerOk: true,
+          networkOk: true,
+          agentBusy: false,
+        },
+        placedAt + 3 * 60_000,
+      ),
+    ).toBe(true);
+
+    expect(
+      shouldRunDeskReply(
+        {
+          config,
+          desk,
+          rhythmPhase: "awake",
+          anchor: "window",
+          policy: okPolicy,
+          providerOk: true,
+          networkOk: true,
+          agentBusy: false,
+        },
+        placedAt + 10 * 60_000,
+      ),
+    ).toBe(false);
+
+    expect(
+      shouldRunDeskReply(
+        {
+          config,
+          desk,
+          rhythmPhase: "awake",
+          anchor: "window",
+          policy: okPolicy,
+          providerOk: true,
+          networkOk: true,
+          agentBusy: false,
+        },
+        placedAt + DESK_INDOOR_PASSING_DELAY_MS + 60_000,
+      ),
+    ).toBe(true);
   });
 
-  it("returns false when rhythmPhase is asleep", () => {
+  it("returns false when rhythmPhase is asleep or during spatial hard blocks (even with bypassDelay)", () => {
     const { config, desk } = makeWaitingDesk();
     expect(
       shouldRunDeskReply(
@@ -217,9 +268,33 @@ describe("shouldRunDeskReply guards", () => {
         readyNow,
       ),
     ).toBe(false);
+
+    for (const block of [
+      { routineAction: "outdoors" as const },
+      { routineAction: "nap" as const },
+      { routineAction: "bath" as const },
+      { posture: "sleepy_bed" as const },
+    ]) {
+      expect(
+        shouldRunDeskReply(
+          {
+            config,
+            desk,
+            rhythmPhase: "awake",
+            bypassDelay: true,
+            policy: okPolicy,
+            providerOk: true,
+            networkOk: true,
+            agentBusy: false,
+            ...block,
+          },
+          placedAt + 1000,
+        ),
+      ).toBe(false);
+    }
   });
 
-  it("returns false during peak hours or when budgetState is not ok", () => {
+  it("exempts peak hours when budget is ok, and blocks when budget is exhausted", () => {
     const { config, desk } = makeWaitingDesk();
     expect(
       shouldRunDeskReply(
@@ -227,14 +302,14 @@ describe("shouldRunDeskReply guards", () => {
           config,
           desk,
           rhythmPhase: "awake",
-          policy: { ...okPolicy, isPeak: true },
+          policy: { ...okPolicy, isPeak: true, allowSideCalls: false },
           providerOk: true,
           networkOk: true,
           agentBusy: false,
         },
         readyNow,
       ),
-    ).toBe(false);
+    ).toBe(true);
 
     expect(
       shouldRunDeskReply(
@@ -242,7 +317,7 @@ describe("shouldRunDeskReply guards", () => {
           config,
           desk,
           rhythmPhase: "awake",
-          policy: { ...okPolicy, budgetState: "tight" },
+          policy: { ...okPolicy, budgetState: "exhausted" },
           providerOk: true,
           networkOk: true,
           agentBusy: false,
@@ -252,9 +327,9 @@ describe("shouldRunDeskReply guards", () => {
     ).toBe(false);
   });
 
-  it("returns false when daily llmReplies >= 2", () => {
+  it("returns false when daily llmReplies >= 3", () => {
     const { config, desk } = makeWaitingDesk();
-    desk.daily.llmReplies = 2;
+    desk.daily.llmReplies = 3;
     expect(
       shouldRunDeskReply(
         {
@@ -408,5 +483,78 @@ describe("LLM desk reply parsing, state transition, usage, and isolation", () =>
     expect(desk.notes[0]?.status).toBe("waiting");
     expect(desk.replies).toHaveLength(0);
     expect(countUnreadDeskReplies(desk)).toBe(0);
+  });
+});
+
+describe("deskPromptSummary and outdoors anti-spoiler", () => {
+  const placedAt = new Date("2026-12-01T20:00:00+08:00").getTime();
+
+  it("returns empty string when there are no desk items or notes", () => {
+    const p = createTempPaths();
+    const config = makeReadyConfig();
+    expect(deskPromptSummary(p, config, { now: placedAt, scene: "chat", isOutdoors: false })).toBe("");
+  });
+
+  it("hides waiting note text when outdoors and reveals it when indoors", () => {
+    const p = createTempPaths();
+    const config = makeReadyConfig();
+    placeDeskNote(p, config, "秘密口令123", placedAt);
+
+    const outdoorsSummary = deskPromptSummary(p, config, {
+      now: placedAt + 60_000,
+      scene: "chat",
+      isOutdoors: true,
+    });
+    expect(outdoorsSummary).not.toContain("秘密口令123");
+    expect(outdoorsSummary).toContain("外面");
+
+    const indoorsSummary = deskPromptSummary(p, config, {
+      now: placedAt + 60_000,
+      scene: "chat",
+      isOutdoors: false,
+    });
+    expect(indoorsSummary).toContain("秘密口令123");
+  });
+
+  it("includes outcome, note text, and replyText after reply is settled", async () => {
+    const p = createTempPaths();
+    const config = makeReadyConfig();
+    const { item } = placeDeskItem(p, config, "orange_soda", placedAt);
+    placeDeskNote(p, config, "汽水冰过了", placedAt + 500);
+
+    vi.mocked(callLLM).mockResolvedValueOnce({
+      content: JSON.stringify({
+        reply: "喝了一半，好凉快！",
+        itemOutcomes: { [item.id]: "喝掉了一半" },
+      }),
+      toolCalls: [],
+      usage: { prompt_tokens: 100, completion_tokens: 30 },
+      model: "deepseek-flash",
+      finishReason: "stop",
+    });
+
+    const res = await maybeRunDeskReply(
+      {
+        config,
+        paths: p,
+        providerOk: true,
+        networkOk: true,
+        agentBusy: false,
+        bypassDelay: true,
+        emit: () => undefined,
+        onChange: () => undefined,
+      },
+      placedAt + 2000,
+    );
+    expect(res.ran).toBe(true);
+
+    const summary = deskPromptSummary(p, config, {
+      now: placedAt + 5000,
+      scene: "diary",
+      isOutdoors: false,
+    });
+    expect(summary).toContain("喝掉了一半");
+    expect(summary).toContain("汽水冰过了");
+    expect(summary).toContain("喝了一半，好凉快！");
   });
 });

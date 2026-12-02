@@ -7,6 +7,7 @@ import { localNetworkAvailable } from "../network.js";
 import { costPolicy, type CostPolicy } from "../pricing.js";
 import { providerAllowsNonEssential } from "../provider.js";
 import { getRhythm, type Phase } from "../rhythm.js";
+import { currentRoutineSlot, type RoutineActionId } from "../routine.js";
 import { logicalDayKey } from "../schedule.js";
 import { minutesOfDay, periodLabel } from "../time.js";
 import type { AppConfig } from "../types.js";
@@ -18,18 +19,26 @@ import {
   MAX_DESK_REPLIES,
   saveRoomDesk,
 } from "./desk.js";
+import { deriveLiveView } from "./engine.js";
 import { findDeskCatalogItem } from "./items.js";
 import { syncRoomKeepsakes } from "./shelf.js";
-import type { DeskReplyEntry, RoomDeskState } from "./types.js";
+import { loadRoomEnv } from "./store.js";
+import type { DeskReplyEntry, RoomAnchor, RoomDeskState, RoomPosture } from "./types.js";
 
-export const DESK_REPLY_MIN_DELAY_MS = 15 * 60_000;
-export const DESK_REPLY_COOLDOWN_MS = 2 * 3_600_000;
+export const DESK_AT_DESK_MIN_DELAY_MS = 2 * 60_000;
+export const DESK_INDOOR_PASSING_DELAY_MS = 90 * 60_000;
+export const DESK_REPLY_MIN_DELAY_MS = DESK_AT_DESK_MIN_DELAY_MS;
+export const DESK_REPLY_COOLDOWN_MS = 20 * 60_000;
 
 export interface DeskReplyGuardContext {
   config: AppConfig;
   desk: RoomDeskState;
   rhythmPhase: Phase;
   policy: Pick<CostPolicy, "allowSideCalls" | "isPeak" | "budgetState">;
+  anchor?: RoomAnchor;
+  posture?: RoomPosture;
+  routineAction?: RoutineActionId | null;
+  bypassDelay?: boolean;
   providerOk?: boolean;
   networkOk?: boolean;
   agentBusy?: boolean;
@@ -38,20 +47,42 @@ export interface DeskReplyGuardContext {
 export function shouldRunDeskReply(ctx: DeskReplyGuardContext, now = Date.now()): boolean {
   const { config, desk, rhythmPhase, policy } = ctx;
   if (!config.model.apiKey.trim() || !config.model.model.trim()) return false;
-  if (rhythmPhase === "asleep") return false;
 
   const waitingItems = desk.items.filter((item) => item.status === "waiting");
   const waitingNotes = desk.notes.filter((note) => note.status === "waiting");
   if (waitingItems.length === 0 && waitingNotes.length === 0) return false;
 
-  const placedTimes = [
-    ...waitingItems.map((item) => item.placedAt),
-    ...waitingNotes.map((note) => note.createdAt),
-  ];
-  const earliestAt = Math.min(...placedTimes);
-  if (now - earliestAt < DESK_REPLY_MIN_DELAY_MS) return false;
+  // 空间与作息硬阻断（绝不隔空发现）
+  if (rhythmPhase === "asleep") return false;
+  if (
+    ctx.routineAction === "outdoors" ||
+    ctx.routineAction === "bath" ||
+    ctx.routineAction === "nap"
+  ) {
+    return false;
+  }
+  if (
+    ctx.posture === "sleeping" ||
+    ctx.posture === "sleepy_bed" ||
+    ctx.posture === "bed_curled"
+  ) {
+    return false;
+  }
 
-  if (desk.lastReplyAt > 0 && now - desk.lastReplyAt < DESK_REPLY_COOLDOWN_MS) return false;
+  // 位置分级延迟与冷却（聊天结束后顺手闭环时跳过）
+  if (!ctx.bypassDelay) {
+    const placedTimes = [
+      ...waitingItems.map((item) => item.placedAt),
+      ...waitingNotes.map((note) => note.createdAt),
+    ];
+    const earliestAt = Math.min(...placedTimes);
+    const anchor = ctx.anchor ?? "desk";
+    const requiredDelay =
+      anchor === "desk" ? DESK_AT_DESK_MIN_DELAY_MS : DESK_INDOOR_PASSING_DELAY_MS;
+    if (now - earliestAt < requiredDelay) return false;
+
+    if (desk.lastReplyAt > 0 && now - desk.lastReplyAt < DESK_REPLY_COOLDOWN_MS) return false;
+  }
 
   const today = logicalDayKey(config, now);
   const sameDay = desk.daily.dayKey === today;
@@ -60,7 +91,8 @@ export function shouldRunDeskReply(ctx: DeskReplyGuardContext, now = Date.now())
   if (repliesToday >= MAX_DAILY_DESK_REPLIES) return false;
   if (failuresToday >= MAX_DAILY_DESK_FAILURES) return false;
 
-  if (!policy.allowSideCalls || policy.isPeak || policy.budgetState !== "ok") return false;
+  // 峰时豁免：仅在当日预算彻底用尽时阻断
+  if (policy.budgetState === "exhausted") return false;
 
   const providerOk = ctx.providerOk ?? providerAllowsNonEssential();
   const networkOk = ctx.networkOk ?? localNetworkAvailable();
@@ -82,14 +114,21 @@ function extractPersonaLead(persona: string | undefined, name: string, owner: st
   return Array.from(first).slice(0, 70).join("");
 }
 
-function buildDeskSystemPrompt(config: AppConfig, persona?: string): string {
+function buildDeskSystemPrompt(
+  config: AppConfig,
+  persona: string | undefined,
+  sceneHint: { atDesk: boolean; activityText: string },
+): string {
   const name = config.name.trim() || "鲸鲸";
   const owner = config.ownerTitle.trim() || "主人";
   const lead = extractPersonaLead(persona, name, owner);
+  const discoveryLine = sceneHint.atDesk
+    ? `你正坐在自己的书桌前（${sceneHint.activityText}），顺手看到桌角${owner}留下的东西或便利贴。`
+    : `你刚走回自己的书桌边，发现桌角${owner}之前留下的东西或便利贴。`;
   return [
     `你是${name}，住在 Mac 里一间叫「大肥鱼的家」的小房间。你称呼来房间看你的人为「${owner}」。`,
     lead ? `${lead}` : "",
-    `你刚路过自己的书桌，发现${owner}之前留下的东西或便利贴。`,
+    discoveryLine,
     `请你像平时一样，用简短自然的口语写一张纸条压在桌角回他。不要像助手，不要列点，不要解释设定。`,
     `只输出合法 JSON：`,
     `{"reply":"给他的手写回条，15到55字","itemOutcomes":{"物品ID":"怎么处理它，4到10字，如喝掉了/插在杯子里"}}`,
@@ -132,6 +171,7 @@ export interface RunDeskReplyContext {
   paths: Paths;
   persona?: string;
   agentBusy?: boolean;
+  bypassDelay?: boolean;
   providerOk?: boolean;
   networkOk?: boolean;
   emit: (event: ServerEvent) => void;
@@ -153,6 +193,17 @@ export async function maybeRunDeskReply(
   const rhythm = getRhythm(config, life, now);
   const desk = loadRoomDesk(paths, config, now);
   const policy = costPolicy(config, todayUsage(paths, config), now);
+  const env = loadRoomEnv(paths);
+  const mood = decay(loadMood(paths, config), config, now);
+  const routineSlot = currentRoutineSlot(paths, config, now);
+  const live = deriveLiveView({
+    env,
+    rhythmPhase: rhythm.phase,
+    mood,
+    now,
+    timezone: config.behavior.timezone,
+    routineSlot,
+  });
 
   if (
     !shouldRunDeskReply(
@@ -161,6 +212,10 @@ export async function maybeRunDeskReply(
         desk,
         rhythmPhase: rhythm.phase,
         policy,
+        anchor: live.anchor,
+        posture: live.posture,
+        routineAction: routineSlot?.action ?? null,
+        bypassDelay: ctx.bypassDelay,
         providerOk: ctx.providerOk,
         networkOk: ctx.networkOk,
         agentBusy: ctx.agentBusy,
@@ -174,8 +229,10 @@ export async function maybeRunDeskReply(
   const targetItemIds = new Set(desk.items.filter((i) => i.status === "waiting").map((i) => i.id));
   const targetNoteIds = new Set(desk.notes.filter((n) => n.status === "waiting").map((n) => n.id));
 
-  const mood = decay(loadMood(paths, config), config, now);
-  const system = buildDeskSystemPrompt(config, persona);
+  const system = buildDeskSystemPrompt(config, persona, {
+    atDesk: live.anchor === "desk",
+    activityText: routineSlot?.status || live.caption,
+  });
   const user = buildDeskUserPrompt(config, desk, moodLabel(mood), now);
   const model = config.model.sideModel || config.model.model;
 

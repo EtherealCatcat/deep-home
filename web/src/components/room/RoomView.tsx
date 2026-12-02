@@ -554,6 +554,8 @@ export function RoomView({
         open={deskOpen}
         desk={desk}
         catalog={catalog}
+        live={live}
+        routineAction={status?.routine?.current?.action}
         busy={busy}
         ownerName={ownerName}
         herName={herName}

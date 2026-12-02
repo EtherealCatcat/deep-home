@@ -114,10 +114,11 @@ export interface NowInput {
   justRemembered: string[];
   stickers: Sticker[];
   activity?: string;
+  deskSummary?: string;
 }
 
 export function buildNow(input: NowInput): string {
-  const { config, kind, now, rhythm, mood, todaySummary, reminders, relationship, lastOwnerAt, todayMessages, proactiveToday, recalls, justRemembered, stickers, activity } = input;
+  const { config, kind, now, rhythm, mood, todaySummary, reminders, relationship, lastOwnerAt, todayMessages, proactiveToday, recalls, justRemembered, stickers, activity, deskSummary } = input;
   const p = zonedParts(now, config.behavior.timezone);
   const clock = formatDateTime(now, config.behavior.timezone);
   const period = periodLabel(p.hour * 60 + p.minute);
@@ -126,6 +127,7 @@ export function buildNow(input: NowInput): string {
   lines.push(`【现在】${clock} ${weekdayCN(`${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`)}，${period}`);
   lines.push(`【我】${rhythm}；${moodText(mood)}`);
   if (activity) lines.push(`【手头】${activity}`);
+  if (deskSummary) lines.push(`【书桌】${deskSummary}`);
   if (kind === "chat" && todaySummary) lines.push(`【今天】${todaySummary}`);
   if (kind !== "chat" && todaySummary) lines.push(`【今天】${todaySummary}`);
   const due = reminders.filter((r) => r.status === "pending").slice(0, 3);

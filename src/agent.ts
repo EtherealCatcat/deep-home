@@ -34,6 +34,8 @@ import { cleanReply, parseReply, styleGuard, typingMs, gapMs } from "./reply.js"
 import { runToolLoop } from "./agentLoop.js";
 import type { ToolContext, OutboxItem } from "./tools.js";
 import { loadOwn, queueShare, recentOwnResult, resetShareDay, saveOwn } from "./own.js";
+import { deskPromptSummary, hasWaitingDeskContent } from "./room/desk.js";
+import { maybeRunDeskReply } from "./room/deskReply.js";
 import { currentRoutineSlot } from "./routine.js";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -227,6 +229,8 @@ export class ChatAgent {
     this.emit({ type: "busy", busy: true });
     this.onChange();
 
+    let shouldSettleDesk = false;
+
     try {
       if (!config.model.apiKey.trim()) {
         this.emit({ type: "error", message: "还没有配置 DeepSeek API Key。打开设置，把 key 填进去。" });
@@ -263,10 +267,16 @@ export class ChatAgent {
       });
       const ownResult = recentOwnResult(loadOwn(paths), now);
       const routineSlot = currentRoutineSlot(paths, config, now);
+      const isOutdoors = routineSlot?.action === "outdoors";
       const activity =
         routineSlot && !(routineSlot.action === "own_time" && ownResult)
           ? `${routineSlot.status}（${routineSlot.detail}）`
           : ownResult;
+      const deskSummary = deskPromptSummary(paths, config, {
+        now,
+        scene: "chat",
+        isOutdoors,
+      });
       const nowBlock = buildNow({
         config,
         kind: "chat",
@@ -283,6 +293,7 @@ export class ChatAgent {
         justRemembered,
         stickers,
         activity,
+        deskSummary,
       });
 
       const body = proactive
@@ -398,6 +409,11 @@ export class ChatAgent {
           text: proactive ? "主动找主人说话" : "聊天",
         },
       });
+      shouldSettleDesk =
+        !proactive &&
+        !isOutdoors &&
+        rhythm.phase !== "asleep" &&
+        hasWaitingDeskContent(paths, config, Date.now());
     } catch (error) {
       if (this.abort?.signal.aborted) return;
       const failure = error instanceof LLMError ? error : null;
@@ -416,6 +432,20 @@ export class ChatAgent {
       this.emit({ type: "done", turnId });
       this.emit({ type: "busy", busy: false });
       this.onChange();
+      if (shouldSettleDesk) {
+        void maybeRunDeskReply(
+          {
+            config,
+            paths,
+            persona: this.ctx.persona,
+            agentBusy: false,
+            bypassDelay: true,
+            emit: this.emit,
+            onChange: this.onChange,
+          },
+          Date.now(),
+        ).catch(() => {});
+      }
       if (!this.holding && this.pending.length) this.arm(300);
     }
   }
@@ -434,6 +464,8 @@ export class ChatAgent {
     this.abort = new AbortController();
     this.emit({ type: "busy", busy: true });
     this.onChange();
+
+    let shouldSettleDesk = false;
 
     try {
       if (!config.model.apiKey.trim()) {

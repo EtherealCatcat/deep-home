@@ -16,7 +16,7 @@ import {
 
 export const MAX_DAILY_DESK_ITEMS = 2;
 export const MAX_DAILY_DESK_NOTES = 2;
-export const MAX_DAILY_DESK_REPLIES = 2;
+export const MAX_DAILY_DESK_REPLIES = 3;
 export const MAX_DAILY_DESK_FAILURES = 2;
 export const MAX_VISIBLE_DESK_ITEMS = 3;
 export const MAX_VISIBLE_DESK_NOTES = 3;
@@ -347,4 +347,107 @@ export function markDeskSeen(
   };
   saveRoomDesk(p, nextDesk);
   return { desk: nextDesk, changed: true, unreadDeskReplies: 0 };
+}
+
+export function hasWaitingDeskContent(
+  p: Paths,
+  config: AppConfig,
+  now = Date.now(),
+): boolean {
+  const desk = loadRoomDesk(p, config, now);
+  return (
+    desk.items.some((item) => item.status === "waiting") ||
+    desk.notes.some((note) => note.status === "waiting")
+  );
+}
+
+function sliceChars(text: string, max: number): string {
+  return Array.from(text).slice(0, max).join("");
+}
+
+export function deskPromptSummary(
+  p: Paths,
+  config: AppConfig,
+  options: {
+    now?: number;
+    scene: "chat" | "diary";
+    isOutdoors?: boolean;
+    dayKey?: string;
+  },
+): string {
+  const now = options.now ?? Date.now();
+  const desk = loadRoomDesk(p, config, now);
+  const targetDay = options.dayKey ?? desk.daily.dayKey;
+  const recentWindowStart = now - 24 * 3_600_000;
+  const owner = config.ownerTitle.trim() || "主人";
+
+  const inWindow = (day: string, ts: number) =>
+    day === targetDay || (options.scene === "chat" && ts >= recentWindowStart);
+
+  // 去重合并可见区与归档区
+  const itemMap = new Map<string, DeskPlacedItem>();
+  for (const item of [...(desk.archivedItems ?? []), ...desk.items]) {
+    if (inWindow(item.dayKey, item.placedAt)) itemMap.set(item.id, item);
+  }
+  const allItems = [...itemMap.values()];
+
+  const noteMap = new Map<string, DeskStickyNote>();
+  for (const note of [...(desk.archivedNotes ?? []), ...desk.notes]) {
+    if (inWindow(note.dayKey, note.createdAt)) noteMap.set(note.id, note);
+  }
+  const allNotes = [...noteMap.values()];
+
+  const handledItems = allItems.filter((i) => i.status === "noticed");
+  const handledNotes = allNotes.filter((n) => n.status === "replied");
+  const waitingItems = allItems.filter((i) => i.status === "waiting");
+  const waitingNotes = allNotes.filter((n) => n.status === "waiting");
+  const recentReplies = desk.replies.filter((r) => inWindow(r.dayKey, r.createdAt)).slice(0, 2);
+
+  if (
+    handledItems.length === 0 &&
+    handledNotes.length === 0 &&
+    waitingItems.length === 0 &&
+    waitingNotes.length === 0 &&
+    recentReplies.length === 0
+  ) {
+    return "";
+  }
+
+  const parts: string[] = [];
+
+  if (handledItems.length > 0 || handledNotes.length > 0) {
+    const handledPieces: string[] = [];
+    for (const item of handledItems) {
+      handledPieces.push(`${item.name}（你已${item.outcome ?? "收在桌角"}）`);
+    }
+    for (const note of handledNotes) {
+      handledPieces.push(`便利贴「${note.text}」`);
+    }
+    let handledStr = `今天${owner}在桌角留过：${handledPieces.join("、")}`;
+    if (recentReplies[0]?.replyText) {
+      handledStr += `；你留了回条：「${recentReplies[0].replyText}」`;
+    }
+    parts.push(handledStr);
+  }
+
+  if (waitingItems.length > 0 || waitingNotes.length > 0) {
+    if (options.isOutdoors) {
+      // 户外防穿帮：绝不暴露任何 waiting 物品名或便利贴内容
+      if (options.scene === "chat") {
+        parts.push("（你现在在外面，还没回房间看书桌）");
+      }
+    } else {
+      const waitingPieces: string[] = [];
+      for (const item of waitingItems) {
+        waitingPieces.push(item.name);
+      }
+      for (const note of waitingNotes) {
+        waitingPieces.push(`便利贴「${note.text}」`);
+      }
+      parts.push(`桌角现在放着${owner}刚留的：${waitingPieces.join("、")}（你刚看见，还没写纸条回他）`);
+    }
+  }
+
+  const joined = parts.join("；");
+  return sliceChars(joined, 180);
 }

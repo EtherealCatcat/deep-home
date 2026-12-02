@@ -7,6 +7,7 @@ import type {
   DeskReplyEntry,
   DeskStickyNote,
   RoomDeskState,
+  RoomLiveView,
 } from "../../types";
 
 const MAX_DAILY_ITEMS = 2;
@@ -162,7 +163,25 @@ interface HistoryRow {
   sub?: string;
 }
 
-function buildRecentHistory(desk: RoomDeskState): HistoryRow[] {
+export function waitingCopy(live?: RoomLiveView, routineAction?: string): string {
+  if (routineAction === "outdoors") return "她还在外面，回房间就会看到";
+  if (routineAction === "bath") return "她去洗澡了，出来回书桌就会看到";
+  if (
+    live?.rhythmPhase === "asleep" ||
+    live?.posture === "sleeping" ||
+    live?.posture === "sleepy_bed" ||
+    routineAction === "nap"
+  ) {
+    return "她正睡着，醒来去书桌时会看到";
+  }
+  if (live?.anchor === "desk") return "就在她手边，正准备看";
+  if (live?.anchor === "window") return "她在窗边，回书桌时就会看到";
+  if (live?.anchor === "tank") return "她在鱼缸前，回书桌时就会看到";
+  if (live?.anchor === "record") return "她在听唱片，回书桌时就会看到";
+  return "在桌角等她回书桌时看见";
+}
+
+function buildRecentHistory(desk: RoomDeskState, waitingText: string): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const r of desk.replies) {
     rows.push({
@@ -179,7 +198,7 @@ function buildRecentHistory(desk: RoomDeskState): HistoryRow[] {
       ts: item.placedAt,
       kind: "item",
       summary: `放下了 ${item.name}`,
-      sub: item.status === "noticed" ? item.outcome ?? "她看到了" : "还在桌角等她发现",
+      sub: item.status === "noticed" ? item.outcome ?? "她看到了" : waitingText,
     });
   }
   for (const note of [...desk.notes, ...(desk.archivedNotes ?? [])]) {
@@ -188,7 +207,7 @@ function buildRecentHistory(desk: RoomDeskState): HistoryRow[] {
       ts: note.createdAt,
       kind: "note",
       summary: `贴了便利贴：「${note.text}」`,
-      sub: note.status === "replied" ? "已收到回条" : "等她路过书桌",
+      sub: note.status === "replied" ? "已收到回条" : waitingText,
     });
   }
   return rows.sort((a, b) => b.ts - a.ts).slice(0, 10);
@@ -198,6 +217,8 @@ export function DeskDrawer({
   open,
   desk,
   catalog,
+  live,
+  routineAction,
   busy,
   ownerName,
   herName,
@@ -209,6 +230,8 @@ export function DeskDrawer({
   open: boolean;
   desk: RoomDeskState;
   catalog: DeskCatalogItem[];
+  live?: RoomLiveView;
+  routineAction?: string;
   busy: boolean;
   ownerName: string;
   herName: string;
@@ -219,6 +242,7 @@ export function DeskDrawer({
 }) {
   const [noteInput, setNoteInput] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const waitingText = waitingCopy(live, routineAction);
 
   const allItemsMap = useMemo(() => {
     const map = new Map<string, DeskPlacedItem>();
@@ -228,7 +252,7 @@ export function DeskDrawer({
     return map;
   }, [desk.archivedItems, desk.items]);
 
-  const historyRows = useMemo(() => buildRecentHistory(desk), [desk]);
+  const historyRows = useMemo(() => buildRecentHistory(desk, waitingText), [desk, waitingText]);
 
   if (!open) return null;
 
@@ -392,7 +416,7 @@ export function DeskDrawer({
                 <div className="min-w-0">
                   <span className="text-ink">「{note.text}」</span>
                   <span className="ml-2 text-[11px] text-ink-faint">
-                    {note.status === "replied" ? "· 她已看过并回了纸条" : "· 压在桌角等她看见"}
+                    {note.status === "replied" ? "· 她已看过并回了纸条" : `· ${waitingText}`}
                   </span>
                 </div>
                 <button
