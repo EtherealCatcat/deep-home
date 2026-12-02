@@ -198,6 +198,7 @@ export async function writeDiary(target: DiaryTarget, ctx: DiaryContext): Promis
     memory,
     now: Date.now(),
     outbox: [],
+    diaryDay: day,
   };
 
   try {

@@ -9,6 +9,7 @@ import { findSticker, listStickers } from "./stickers.js";
 import { appendTimeline } from "./timeline.js";
 import { appendNote, readNotes, rssRead, webRead, webSearch, wrapUntrusted } from "./web.js";
 import { stripModelLeaks } from "./leakGuard.js";
+import { logicalDayKey } from "./schedule.js";
 
 export interface OutboxItem {
   kind: "sticker" | "image" | "text";
@@ -24,6 +25,8 @@ export interface ToolContext {
   now: number;
   outbox: OutboxItem[];
   diaryText?: string;
+  /** 当前日记场景的目标逻辑日（YYYY-MM-DD）；缺省时按 logicalDayKey(config, now) 计算。 */
+  diaryDay?: string;
   /**
    * 自己时间里 tell_owner 的去向。由 agent 决定：直接发、记到明天早上发、或今天说得够多了。
    * 返回一句诚实的回执，让模型知道到底说没说出去。
@@ -331,7 +334,7 @@ const TOOLS: ToolDefinition[] = [
   },
   {
     name: "diary_read",
-    description: "翻翻以前的日记。",
+    description: "翻翻以前或今天的日记。",
     scenes: ["diary"],
     parameters: {
       type: "object",
@@ -340,10 +343,20 @@ const TOOLS: ToolDefinition[] = [
       additionalProperties: false,
     },
     run(ctx, args) {
-      const date = str(args, "date");
-      if (!date) return "今天还没写。";
-      const text = readDiary(ctx.paths, date);
-      return text || `${date} 那天没写日记。`;
+      const rawDate = str(args, "date");
+      if (rawDate && !/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+        return "日期格式不对，请用 YYYY-MM-DD。";
+      }
+      const today = ctx.diaryDay || logicalDayKey(ctx.config, ctx.now);
+      const targetDate = rawDate || today;
+
+      if (targetDate === today && ctx.diaryText?.trim()) {
+        return ctx.diaryText.trim();
+      }
+
+      const text = readDiary(ctx.paths, targetDate).trim();
+      if (text) return text;
+      return rawDate ? `${targetDate} 那天没写日记。` : "今天还没写。";
     },
   },
 ];

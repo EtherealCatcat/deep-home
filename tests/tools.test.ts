@@ -7,6 +7,7 @@ import type { MemoryStore } from "../src/memory.js";
 import type { ToolContext } from "../src/tools.js";
 import { runTool, toolsForScene } from "../src/tools.js";
 import { readTimeline } from "../src/timeline.js";
+import { saveDiary } from "../src/diaryStore.js";
 import { logicalDayKey } from "../src/schedule.js";
 import type { TimelineEvent } from "../src/types.js";
 
@@ -99,5 +100,73 @@ describe("web_read", () => {
     expect(onTimeline.mock.calls[0][0]).toMatchObject({
       link: { url: "https://example.com/article" },
     });
+  });
+});
+
+describe("diary_read", () => {
+  it("reads today's saved diary from disk when date is omitted", async () => {
+    const now = new Date("2026-11-18T22:00:00+08:00").getTime();
+    const ctx = context({ scene: "diary", now });
+    const today = logicalDayKey(ctx.config, ctx.now);
+    saveDiary(ctx.paths, ctx.config, today, "# 2026-11-18\n\n今天很开心");
+
+    const result = await runTool(ctx, "diary_read", "{}");
+    expect(result).toBe("# 2026-11-18\n\n今天很开心");
+  });
+
+  it("reads the in-progress diary_write draft before it is saved to disk", async () => {
+    const ctx = context({
+      scene: "diary",
+      now: new Date("2026-11-18T22:00:00+08:00").getTime(),
+    });
+    await runTool(ctx, "diary_write", JSON.stringify({ content: "刚写的日记" }));
+
+    const result = await runTool(ctx, "diary_read", "{}");
+    expect(result).toBe("刚写的日记");
+  });
+
+  it("returns '今天还没写。' when neither draft nor disk diary exists", async () => {
+    const ctx = context({
+      scene: "diary",
+      now: new Date("2026-11-18T22:00:00+08:00").getTime(),
+    });
+
+    const result = await runTool(ctx, "diary_read", "{}");
+    expect(result).toBe("今天还没写。");
+  });
+
+  it("uses logicalDayKey across midnight before sleep", async () => {
+    const now = new Date("2026-11-19T01:00:00+08:00").getTime();
+    const ctx = context({ scene: "diary", now });
+    expect(logicalDayKey(ctx.config, ctx.now)).toBe("2026-11-18");
+    saveDiary(ctx.paths, ctx.config, "2026-11-18", "凌晨睡前的日记");
+
+    const result = await runTool(ctx, "diary_read", "{}");
+    expect(result).toBe("凌晨睡前的日记");
+  });
+
+  it("uses ctx.diaryDay during backfill mode for both disk and draft", async () => {
+    const ctx = context({
+      scene: "diary",
+      now: new Date("2026-11-18T09:00:00+08:00").getTime(),
+      diaryDay: "2026-11-17",
+    });
+    saveDiary(ctx.paths, ctx.config, "2026-11-17", "昨天补写的日记");
+    expect(await runTool(ctx, "diary_read", "{}")).toBe("昨天补写的日记");
+
+    await runTool(ctx, "diary_write", JSON.stringify({ content: "补写的新草稿" }));
+    expect(await runTool(ctx, "diary_read", "{}")).toBe("补写的新草稿");
+  });
+
+  it("handles explicit date lookup and rejects invalid date formats", async () => {
+    const ctx = context({
+      scene: "diary",
+      now: new Date("2026-11-18T22:00:00+08:00").getTime(),
+    });
+    saveDiary(ctx.paths, ctx.config, "2026-11-10", "十号的日记");
+
+    expect(await runTool(ctx, "diary_read", JSON.stringify({ date: "2026-11-10" }))).toBe("十号的日记");
+    expect(await runTool(ctx, "diary_read", JSON.stringify({ date: "2026-11-11" }))).toBe("2026-11-11 那天没写日记。");
+    expect(await runTool(ctx, "diary_read", JSON.stringify({ date: "../config" }))).toBe("日期格式不对，请用 YYYY-MM-DD。");
   });
 });
