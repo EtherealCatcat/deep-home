@@ -322,6 +322,7 @@ export class ChatAgent {
         updateStreak(paths, config);
       }
 
+      const allowChatWeb = !proactive && config.web.enabled && policy.budgetState !== "exhausted";
       const outbox: OutboxItem[] = [];
       const toolContext: ToolContext = {
         config,
@@ -330,6 +331,7 @@ export class ChatAgent {
         memory,
         now,
         outbox,
+        allowWeb: allowChatWeb,
         onTimeline: (event) => this.emit({ type: "timeline", event }),
       };
 
@@ -344,6 +346,7 @@ export class ChatAgent {
         kind: proactive ? "proactive" : "chat",
         signal: this.abort.signal,
         llmOptions: { attempts: CHAT_ATTEMPTS, timeoutMs: CHAT_TIMEOUT_MS },
+        allowWeb: allowChatWeb,
       });
       this.lastChatError = null;
 
@@ -582,6 +585,7 @@ export class ChatAgent {
         outbox,
         tellOwner,
         catchUp: Boolean(opts.catchUp),
+        allowWeb: canWeb,
         onTimeline: (event) => this.emit({ type: "timeline", event }),
       };
       const result = await runToolLoop({
@@ -600,6 +604,7 @@ ${body}` },
         kind: "own",
         signal: this.abort.signal,
         llmOptions: { attempts: BACKGROUND_ATTEMPTS, timeoutMs: BACKGROUND_TIMEOUT_MS },
+        allowWeb: canWeb,
       });
 
       const summary = cleanReply(result.content).slice(0, 1200) || "在房间里坐了一会儿，什么也没做。";

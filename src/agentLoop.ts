@@ -17,6 +17,8 @@ export interface LoopOptions {
   kind: string;
   signal?: AbortSignal;
   llmOptions?: { attempts?: number; timeoutMs?: number };
+  /** 是否向模型暴露联网工具（默认沿用 toolContext.allowWeb ?? config.web.enabled） */
+  allowWeb?: boolean;
 }
 
 export interface LoopResult {
@@ -26,11 +28,14 @@ export interface LoopResult {
 
 export async function runToolLoop(options: LoopOptions): Promise<LoopResult> {
   const { config, paths, messages, scene, maxSteps, maxTokens, toolContext, kind, signal, llmOptions } = options;
-  const tools = toolSchemas(scene);
+  const allowWeb = options.allowWeb ?? toolContext.allowWeb ?? config.web.enabled;
+  const tools = toolSchemas(scene, { allowWeb });
   const called: { name: string; args: unknown }[] = [];
   let content = "";
+  let endedWithTools = false;
 
   for (let step = 0; step < Math.max(1, maxSteps); step++) {
+    endedWithTools = false;
     const result = await callLLM(config, messages, {
       maxTokens,
       tools,
@@ -78,6 +83,28 @@ export async function runToolLoop(options: LoopOptions): Promise<LoopResult> {
         content: clipToolResult(output),
       });
     }
+    endedWithTools = true;
+  }
+
+  if (endedWithTools) {
+    const finalResult = await callLLM(config, messages, {
+      maxTokens,
+      signal,
+      attempts: llmOptions?.attempts,
+      timeoutMs: llmOptions?.timeoutMs,
+    });
+    content = finalResult.content;
+    const peak = isPeak(config, Date.now());
+    recordUsage(paths, config, {
+      model: finalResult.model,
+      provider: config.model.provider,
+      promptTokens: finalResult.usage.prompt_tokens,
+      completionTokens: finalResult.usage.completion_tokens,
+      cacheHitTokens: finalResult.usage.prompt_cache_hit_tokens,
+      cacheMissTokens: finalResult.usage.prompt_cache_miss_tokens,
+      peak,
+      kind,
+    });
   }
 
   return { content, toolCalls: called };
