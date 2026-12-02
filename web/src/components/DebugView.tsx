@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Archive,
-  Braces,
   CheckCircle2,
-  Clock,
+  ChevronDown,
+  ChevronRight,
   Cpu,
   Database,
   FileText,
   LoaderCircle,
   RefreshCw,
   Server,
-  Tag,
   Terminal,
   Wand2,
 } from "lucide-react";
@@ -20,6 +19,7 @@ import type { DebugPayload } from "../types";
 import { Badge, Card, Loading, SectionTitle } from "./ui";
 
 type DebugTab = "system" | "now" | "raw" | "tools" | "history";
+type RawStateTab = "life" | "own" | "deferred";
 
 interface PendingCatchUpView {
   plannedAt?: number;
@@ -37,6 +37,12 @@ const debugTabs: { key: DebugTab; label: string }[] = [
   { key: "raw", label: "原始输出" },
   { key: "tools", label: "工具调用" },
   { key: "history", label: "历史" },
+];
+
+const rawStateTabs: { key: RawStateTab; label: string }[] = [
+  { key: "life", label: "life.json" },
+  { key: "own", label: "own.json" },
+  { key: "deferred", label: "deferred.json" },
 ];
 
 function Pre({ text }: { text: string }) {
@@ -85,9 +91,10 @@ function Pre({ text }: { text: string }) {
 export function DebugView({ showToast }: { showToast: (text: string, kind?: "info" | "error") => void }) {
   const [data, setData] = useState<DebugPayload | null>(null);
   const [tab, setTab] = useState<DebugTab>("system");
+  const [rawOpen, setRawOpen] = useState(false);
+  const [rawTab, setRawTab] = useState<RawStateTab>("life");
   const [refreshing, setRefreshing] = useState(false);
   const [consolidating, setConsolidating] = useState(false);
-  const [backfilling, setBackfilling] = useState(false);
 
   async function load(show = false) {
     setRefreshing(true);
@@ -104,20 +111,6 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
   useEffect(() => {
     void load();
   }, []);
-
-  async function backfill() {
-    if (backfilling) return;
-    setBackfilling(true);
-    try {
-      const result = await api.backfillMilestones();
-      showToast(result.added > 0 ? `补录完成，新增 ${result.added} 条记号。` : "没有需要补录的记号。");
-      await load();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "补录失败。", "error");
-    } finally {
-      setBackfilling(false);
-    }
-  }
 
   async function consolidate() {
     if (consolidating) return;
@@ -173,6 +166,12 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
           : tab === "tools"
             ? JSON.stringify(turn?.toolCalls ?? [], null, 2)
             : JSON.stringify(turn?.history ?? [], null, 2);
+  const rawJsonText =
+    rawTab === "life"
+      ? JSON.stringify(data.life, null, 2)
+      : rawTab === "own"
+        ? JSON.stringify(data.own, null, 2)
+        : JSON.stringify(data.deferred, null, 2);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-7 sm:px-8">
@@ -185,10 +184,6 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
             <button type="button" onClick={() => void load(true)} className="btn-ghost">
               {refreshing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               刷新
-            </button>
-            <button type="button" onClick={() => void backfill()} disabled={backfilling} className="btn-ghost">
-              {backfilling ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Clock className="h-3.5 w-3.5" />}
-              补录记号
             </button>
             <button
               type="button"
@@ -204,91 +199,90 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="p-4">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
-            <Tag className="h-3 w-3" />
-            版本
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
+              <Server className="h-3 w-3" />
+              运行与服务
+            </div>
+            <span className="font-mono text-[10px] text-ink-faint">v{data.version}</span>
           </div>
-          <div className="font-mono text-[12px] text-ink">v{data.version}</div>
-          <div className="mt-1 font-mono text-[9.5px] text-ink-faint">
-            {(() => {
-              const now = new Date(data.status.serverTime);
-              const week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.getDay()];
-              return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${week}`;
-            })()}
+          <div className="text-[12.5px] text-ink">
+            {data.status.rhythm.label} · {data.status.busy ? "正在想" : "安静着"}
           </div>
-          <div className="mt-2">
-            <Badge tone="sea">今日运行</Badge>
-          </div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
-            <Clock className="h-3 w-3" />
-            此刻
-          </div>
-          <div className="text-[12px] text-ink">{data.status.rhythm.label}</div>
-          <div className="mt-1 text-[9.5px] text-ink-faint">{data.status.rhythm.status}</div>
-          <div className="mt-2 text-[9.5px] text-ink-faint">
-            {data.status.busy ? "正在想" : "安静着"}
-          </div>
-          <div className="mt-1 text-[9.5px] text-ink-faint">
+          <div className="mt-1 text-[10px] text-ink-faint">
             {data.wake?.lastWakeAt
               ? `最近唤醒 ${new Date(data.wake.lastWakeAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}${data.wake.recentFailures ? ` · 唤醒后失败 ${data.wake.recentFailures} 次` : ""}`
               : "最近没有检测到睡眠中断"}
           </div>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-ink-faint">
+            <span className="font-mono">
+              {isTauri() ? "端口自动分配" : `端口 ${window.location.port || data.config.ui.port}`}
+            </span>
+            {isTauri() ? (
+              <button
+                type="button"
+                onClick={() => void invoke("open_logs").catch(() => showToast("打不开日志目录。", "error"))}
+                className="inline-flex items-center gap-1 text-sea-deep hover:text-coral"
+              >
+                <FileText className="h-3 w-3" />
+                打开日志
+              </button>
+            ) : null}
+          </div>
         </Card>
 
         <Card className="p-4">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
-            <Database className="h-3 w-3" />
-            今日用量
-          </div>
-          <div className="font-mono text-[12px] text-ink">¥{data.usage.costCny.toFixed(3)}</div>
-          <div className="mt-1 text-[9.5px] text-ink-faint">
-            {data.usage.calls} 次调用 · {data.usage.promptTokens + data.usage.completionTokens} token
-          </div>
-          <div className="mt-2">
-            <Badge tone={data.status.pricing.peakEnabled ? data.status.pricing.isPeak ? "coral" : "sea" : "sea"}>
-              {!data.status.pricing.peakEnabled ? "峰谷关闭" : data.status.pricing.isPeak ? "高峰" : "空闲"} · {data.status.pricing.budgetState}
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
+              <Database className="h-3 w-3" />
+              今日用量
+            </div>
+            <Badge tone={data.status.pricing.peakEnabled && data.status.pricing.isPeak ? "coral" : "sea"}>
+              {!data.status.pricing.peakEnabled ? "峰谷关闭" : data.status.pricing.isPeak ? "高峰" : "空闲"} ·{" "}
+              {data.status.pricing.budgetState}
             </Badge>
           </div>
+          <div className="font-mono text-[14px] text-ink">¥{data.usage.costCny.toFixed(3)}</div>
+          <div className="mt-1 text-[10px] text-ink-faint">
+            {data.usage.calls} 次调用 · {data.usage.promptTokens + data.usage.completionTokens} token
+          </div>
+          <div className="mt-1.5 font-mono text-[10px] text-ink-faint">
+            延后队列 {data.deferred.length} 项{catchUp ? " · 有待补跑窗口" : ""}
+          </div>
         </Card>
 
         <Card className="p-4">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
-            <Braces className="h-3 w-3" />
-            队列
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
+              <Archive className="h-3 w-3" />
+              记忆整理
+            </div>
+            <span className="rounded-full bg-sea/10 px-1.5 py-0.5 font-mono text-[9px] text-sea-deep">
+              {data.memory.inboxCount} 个碎片
+            </span>
           </div>
-          <div className="font-mono text-[12px] text-ink">{data.deferred.length} 个延后任务</div>
-          <div className="mt-1 text-[9.5px] text-ink-faint">峰时不做后台，闲时补上。</div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.16em] text-ink-faint">
-            <Server className="h-3 w-3" />
-            服务
+          <div className="text-[12px] leading-5 text-ink">
+            上次整理 <span className="font-mono">{data.memory.lastConsolidate ?? "还没有"}</span>
           </div>
-          <div className="font-mono text-[12px] text-ink">
-            {isTauri() ? "端口自动分配" : `端口 ${window.location.port || data.config.ui.port}`}
-          </div>
-          <div className="mt-1 truncate text-[9.5px] text-ink-faint">~/Library/Logs/DeepHome/server.log</div>
-          {isTauri() ? (
-            <button
-              type="button"
-              onClick={() => void invoke("open_logs").catch(() => showToast("打不开日志目录。", "error"))}
-              className="mt-2 inline-flex items-center gap-1 text-[10px] text-sea-deep hover:text-coral"
-            >
-              <FileText className="h-3 w-3" />
-              打开日志
-            </button>
-          ) : null}
+          {data.memory.lastError ? (
+            <>
+              <div className="mt-1 font-mono text-[9.5px] text-ink-faint">
+                {new Date(data.memory.lastError.at).toLocaleString("zh-CN")} · {data.memory.lastError.code}
+              </div>
+              {data.memory.lastError.detail ? (
+                <div className="mt-0.5 text-[10px] leading-4 text-ink-faint">{data.memory.lastError.detail}</div>
+              ) : null}
+            </>
+          ) : (
+            <p className="mt-1 text-[10px] text-ink-faint">最近没有整理失败。</p>
+          )}
         </Card>
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_300px]">
-        <Card className="p-5 sm:p-6">
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card className="min-w-0 p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-ink-faint">
               <Terminal className="h-3 w-3" />
@@ -312,7 +306,8 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
           {turn ? (
             <>
               <div className="mb-2 text-[9px] text-ink-faint">
-                {new Date(turn.at).toLocaleString("zh-CN")} · {turn.silent ? "这一轮没有开口" : `${turn.bubbles.length} 个气泡`}
+                {new Date(turn.at).toLocaleString("zh-CN")} ·{" "}
+                {turn.silent ? "这一轮没有开口" : `${turn.bubbles.length} 个气泡`}
               </div>
               <Pre key={tab} text={turnText} />
             </>
@@ -321,12 +316,12 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
           )}
         </Card>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card className="p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-ink-faint">
                 <Cpu className="h-3 w-3" />
-                模型
+                模型与诊断
               </div>
               <span
                 className={`rounded-full px-1.5 py-0.5 font-mono text-[9px] ${
@@ -360,8 +355,25 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
               探活 {data.provider.lastProbeAt ? new Date(data.provider.lastProbeAt).toLocaleTimeString("zh-CN") : "-"} ·{" "}
               {data.provider.lastProbeAt ? (data.provider.lastProbeOk ? "可达" : "失败") : "未探测"}
             </div>
-            {data.provider.lastFailure ? (
-              <div className="mt-1.5 rounded-lg bg-ink/[0.03] px-2 py-1.5 font-mono text-[9.5px] leading-4 text-ink-faint">
+            {data.lastLlmError ? (
+              <div className="mt-2.5 rounded-lg border border-coral/20 bg-coral/[0.04] px-2.5 py-2 text-[10px] leading-4">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="font-medium text-coral">最近一次失败</span>
+                  <span className="rounded-full bg-coral/10 px-1.5 py-0.5 font-mono text-[9px] text-coral">
+                    {data.lastLlmError.kind}
+                  </span>
+                </div>
+                <div className="text-[11px] leading-4 text-ink">{data.lastLlmError.message}</div>
+                <div className="mt-1 font-mono text-[9.5px] text-ink-faint">
+                  {new Date(data.lastLlmError.at).toLocaleString("zh-CN")} · 第 {data.lastLlmError.attempts} 次尝试
+                </div>
+                <div className="mt-0.5 font-mono text-[9.5px] text-ink-faint">
+                  {data.lastLlmError.code || "no-code"} · HTTP {data.lastLlmError.status || "-"}
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[9.5px] text-ink-faint">{data.lastLlmError.model}</div>
+              </div>
+            ) : data.provider.lastFailure ? (
+              <div className="mt-2.5 rounded-lg bg-ink/[0.03] px-2.5 py-2 font-mono text-[9.5px] leading-4 text-ink-faint">
                 <span className="text-ink-soft">{data.provider.lastFailure.kind}</span> ·{" "}
                 {data.provider.lastFailure.message}
                 {data.provider.lastFailure.code ? ` · ${data.provider.lastFailure.code}` : ""}
@@ -369,96 +381,68 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
               </div>
             ) : null}
           </Card>
-          <Card className="p-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-                <Archive className="h-3 w-3" />
-                记忆整理
-              </div>
-              <span className="rounded-full bg-sea/10 px-1.5 py-0.5 font-mono text-[9px] text-sea-deep">
-                {data.memory.inboxCount} 个碎片
-              </span>
-            </div>
-            <div className="text-[11.5px] leading-5 text-ink">
-              上次整理 <span className="font-mono">{data.memory.lastConsolidate ?? "还没有"}</span>
-            </div>
-            {data.memory.lastError ? (
-              <>
-                <div className="mt-1 font-mono text-[9.5px] text-ink-faint">
-                  {new Date(data.memory.lastError.at).toLocaleString("zh-CN")} · {data.memory.lastError.code}
-                </div>
-                {data.memory.lastError.detail ? (
-                  <div className="mt-0.5 text-[10px] leading-4 text-ink-faint">
-                    {data.memory.lastError.detail}
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <p className="mt-1 text-[10px] text-ink-faint">最近没有整理失败。</p>
-            )}
-          </Card>
-          <Card className="p-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-ink-faint">最近一次模型失败</div>
-              {data.lastLlmError ? (
-                <span className="rounded-full bg-coral/10 px-1.5 py-0.5 font-mono text-[9px] text-coral">
-                  {data.lastLlmError.kind}
-                </span>
-              ) : null}
-            </div>
-            {data.lastLlmError ? (
-              <>
-                <div className="text-[11.5px] leading-5 text-ink">{data.lastLlmError.message}</div>
-                <div className="mt-1.5 font-mono text-[9.5px] text-ink-faint">
-                  {new Date(data.lastLlmError.at).toLocaleString("zh-CN")} · 第 {data.lastLlmError.attempts} 次尝试
-                </div>
-                <div className="mt-0.5 font-mono text-[9.5px] text-ink-faint">
-                  {data.lastLlmError.code || "no-code"} · HTTP {data.lastLlmError.status || "-"}
-                </div>
-                <div className="mt-0.5 truncate font-mono text-[9.5px] text-ink-faint">{data.lastLlmError.model}</div>
-              </>
-            ) : (
-              <p className="text-[10px] text-ink-faint">最近没有失败记录。</p>
-            )}
-          </Card>
-          <Card className="p-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-ink-faint">待补跑</div>
-              {catchUp ? (
+
+          {catchUp ? (
+            <Card className="p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[10px] uppercase tracking-[0.16em] text-ink-faint">待补跑</div>
                 <span className="rounded-full bg-sea/10 px-1.5 py-0.5 font-mono text-[9px] text-sea-deep">
                   {catchUp.attempts ?? 0} 次
                 </span>
-              ) : null}
-            </div>
-            {catchUp ? (
-              <>
-                <div className="text-[11.5px] leading-5 text-ink">
-                  {catchUp.plannedAt ? new Date(catchUp.plannedAt).toLocaleString("zh-CN") : "时间未知"}
-                </div>
-                <div className="mt-1.5 font-mono text-[9.5px] text-ink-faint">
-                  下次重试 {catchUp.nextRetryAt ? new Date(catchUp.nextRetryAt).toLocaleTimeString("zh-CN") : "-"}
-                </div>
-                <div className="mt-0.5 font-mono text-[9.5px] text-ink-faint">
-                  {catchUp.lastErrorKind || "unknown"} · {catchUp.lastError || "没有记录"}
-                </div>
-              </>
-            ) : (
-              <p className="text-[10px] text-ink-faint">没有待补跑的窗口。</p>
-            )}
-          </Card>
-          <Card className="p-4">
-            <div className="mb-2 text-[10px] uppercase tracking-[0.16em] text-ink-faint">life.json</div>
-            <Pre text={JSON.stringify(data.life, null, 2)} />
-          </Card>
-          <Card className="p-4">
-            <div className="mb-2 text-[10px] uppercase tracking-[0.16em] text-ink-faint">own.json</div>
-            <Pre text={JSON.stringify(data.own, null, 2)} />
-          </Card>
-          <Card className="p-4">
-            <div className="mb-2 text-[10px] uppercase tracking-[0.16em] text-ink-faint">deferred.json</div>
-            <Pre text={JSON.stringify(data.deferred, null, 2)} />
-          </Card>
+              </div>
+              <div className="text-[11.5px] leading-5 text-ink">
+                {catchUp.plannedAt ? new Date(catchUp.plannedAt).toLocaleString("zh-CN") : "时间未知"}
+              </div>
+              <div className="mt-1.5 font-mono text-[9.5px] text-ink-faint">
+                下次重试 {catchUp.nextRetryAt ? new Date(catchUp.nextRetryAt).toLocaleTimeString("zh-CN") : "-"}
+              </div>
+              <div className="mt-0.5 font-mono text-[9.5px] text-ink-faint">
+                {catchUp.lastErrorKind || "unknown"} · {catchUp.lastError || "没有记录"}
+              </div>
+            </Card>
+          ) : null}
         </div>
+      </div>
+
+      <div className="mt-5">
+        <Card className="p-4">
+          <button
+            type="button"
+            onClick={() => setRawOpen((value) => !value)}
+            className="flex w-full items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-center gap-2">
+              {rawOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 text-ink-soft" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-ink-soft" />
+              )}
+              <span className="text-[10.5px] uppercase tracking-[0.16em] text-ink-faint">底层状态（JSON）</span>
+              <span className="text-[10.5px] text-ink-faint">life.json · own.json · deferred.json</span>
+            </div>
+            <span className="text-[10.5px] text-ink-faint">{rawOpen ? "收起" : "展开"}</span>
+          </button>
+
+          {rawOpen ? (
+            <div className="mt-3 border-t border-line/50 pt-3">
+              <div className="mb-3 flex flex-wrap gap-1">
+                {rawStateTabs.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setRawTab(item.key)}
+                    className={`rounded-full px-2.5 py-1 text-[10px] transition ${
+                      rawTab === item.key ? "bg-ink text-paper" : "text-ink-faint hover:bg-white/50"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <Pre key={rawTab} text={rawJsonText} />
+            </div>
+          ) : null}
+        </Card>
       </div>
     </div>
   );
