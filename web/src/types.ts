@@ -611,6 +611,7 @@ export interface DebugPayload {
     nowBlock: string;
     history: unknown[];
     raw: string;
+    leaks?: string[];
     toolCalls: unknown[];
     bubbles: unknown[];
     silent: boolean;

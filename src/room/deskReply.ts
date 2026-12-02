@@ -1,6 +1,7 @@
 import type { Paths } from "../config.js";
 import type { ServerEvent } from "../events.js";
 import { loadLife } from "../life.js";
+import { stripModelLeaks } from "../leakGuard.js";
 import { callLLM, parseJSON, SIDE_ATTEMPTS, SIDE_TIMEOUT_MS } from "../llm.js";
 import { decay, loadMood, moodLabel } from "../mood.js";
 import { localNetworkAvailable } from "../network.js";
@@ -266,10 +267,11 @@ export async function maybeRunDeskReply(
     });
 
     const parsed = parseJSON<RawDeskReplyPayload>(result.content);
-    const cleanReply =
-      parsed && typeof parsed.reply === "string"
-        ? sliceChars(parsed.reply.replace(/\s+/g, " ").trim(), 80)
-        : "";
+    const strippedReply =
+      parsed && typeof parsed.reply === "string" ? stripModelLeaks(parsed.reply) : "";
+    const cleanReply = strippedReply
+      ? sliceChars(strippedReply.replace(/\s+/g, " ").trim(), 80)
+      : "";
 
     if (!cleanReply) {
       const latest = loadRoomDesk(paths, config, now);
@@ -291,9 +293,10 @@ export async function maybeRunDeskReply(
       noticedItemIds.push(item.id);
       const rawOutcome = rawOutcomes[item.id] ?? rawOutcomes[item.catalogId];
       const fallback = findDeskCatalogItem(item.catalogId)?.defaultOutcome ?? "摆在桌角了";
+      const strippedOutcome = typeof rawOutcome === "string" ? stripModelLeaks(rawOutcome) : "";
       const cleanOutcome =
-        typeof rawOutcome === "string" && rawOutcome.trim()
-          ? sliceChars(rawOutcome.replace(/\s+/g, " ").trim(), 16)
+        strippedOutcome.trim()
+          ? sliceChars(strippedOutcome.replace(/\s+/g, " ").trim(), 16)
           : fallback;
       return {
         ...item,

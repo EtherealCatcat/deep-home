@@ -13,6 +13,7 @@ import { addDays, formatClock, weekdayCN } from "./time.js";
 import { getSchedule, lastSleepAtBefore, scheduleDayKey, scheduleDayRange, type Schedule } from "./schedule.js";
 import { runToolLoop } from "./agentLoop.js";
 import { saveDiary, readDiary } from "./diaryStore.js";
+import { stripModelLeaks } from "./leakGuard.js";
 import { deskPromptSummary } from "./room/desk.js";
 import { routinePromptSummary } from "./routine.js";
 
@@ -216,8 +217,7 @@ export async function writeDiary(target: DiaryTarget, ctx: DiaryContext): Promis
       scheduleRetry(paths, day);
       return false;
     }
-    text = text
-      .replace(/<[^>]+>/g, "")
+    text = stripModelLeaks(text)
       .replace(/^```(?:markdown)?\s*/i, "")
       .replace(/```$/, "")
       .trim();

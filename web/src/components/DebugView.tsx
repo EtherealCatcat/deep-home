@@ -305,9 +305,16 @@ export function DebugView({ showToast }: { showToast: (text: string, kind?: "inf
           </div>
           {turn ? (
             <>
-              <div className="mb-2 text-[9px] text-ink-faint">
-                {new Date(turn.at).toLocaleString("zh-CN")} ·{" "}
-                {turn.silent ? "这一轮没有开口" : `${turn.bubbles.length} 个气泡`}
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-[9px] text-ink-faint">
+                <span>
+                  {new Date(turn.at).toLocaleString("zh-CN")} ·{" "}
+                  {turn.silent ? "这一轮没有开口" : `${turn.bubbles.length} 个气泡`}
+                </span>
+                {turn.leaks?.length ? (
+                  <span className="rounded-full bg-coral/12 px-2 py-0.5 font-mono text-[9px] text-coral">
+                    已拦截泄漏：{turn.leaks.join(", ")}
+                  </span>
+                ) : null}
               </div>
               <Pre key={tab} text={turnText} />
             </>

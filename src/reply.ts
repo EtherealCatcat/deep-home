@@ -1,4 +1,5 @@
 import type { AppConfig, ChatMessage, ChatTurnResult, QuoteRef } from "./types.js";
+import { sanitizeModelLeaks } from "./leakGuard.js";
 
 export interface GuardResult {
   violation: boolean;
@@ -21,13 +22,8 @@ const ASSISTANT_PATTERNS: [RegExp, string][] = [
 ];
 
 export function cleanReply(raw: string): string {
-  let text = raw ?? "";
-  text = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gi, "");
-  text = text.replace(/<此刻>[\s\S]*?<\/此刻>/gi, "");
-  text = text.replace(/<内心>[\s\S]*?<\/内心>/gi, "");
-  text = text.replace(/<untrusted_web[\s\S]*?<\/untrusted_web>/gi, "");
+  let text = sanitizeModelLeaks(raw ?? "").text;
   text = text.replace(/```[\s\S]*?```/g, (block) => block.replace(/```\w*/g, "").trim());
-  text = text.replace(/<\/?(?:assistant|system|user|tool)>/gi, "");
   text = text.replace(/^(鲸鲸|我|她|助手)\s*[:：]\s*/gm, "");
   text = text.replace(/^\s*[-*•]\s+/gm, "");
   text = text.replace(/^\s*>\s?/gm, "");
@@ -42,7 +38,7 @@ export function styleGuard(raw: string): GuardResult {
   for (const [pattern, reason] of ASSISTANT_PATTERNS) {
     if (pattern.test(raw)) reasons.push(reason);
   }
-  if (/<system-reminder|<此刻>|<内心>/i.test(raw)) reasons.push("泄漏内部标签");
+  if (sanitizeModelLeaks(raw).leaked) reasons.push("泄漏工具或思考标签");
   if (/^\s*#{1,3}\s/m.test(raw)) reasons.push("Markdown 标题");
   if (/\*\*.+\*\*/.test(raw)) reasons.push("Markdown 加粗");
   return { violation: reasons.length > 0, reasons: [...new Set(reasons)] };

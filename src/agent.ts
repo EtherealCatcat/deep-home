@@ -31,6 +31,7 @@ import {
 import type { ChatError } from "./provider.js";
 import { appendOwnLog } from "./web.js";
 import { cleanReply, parseReply, styleGuard, typingMs, gapMs } from "./reply.js";
+import { sanitizeModelLeaks } from "./leakGuard.js";
 import { runToolLoop } from "./agentLoop.js";
 import type { ToolContext, OutboxItem } from "./tools.js";
 import { loadOwn, queueShare, recentOwnResult, resetShareDay, saveOwn } from "./own.js";
@@ -346,9 +347,33 @@ export class ChatAgent {
       });
       this.lastChatError = null;
 
-      let raw = result.content.trim();
+      const initialRaw = result.content.trim();
+      const initialLeak = sanitizeModelLeaks(initialRaw);
+      const detectedLeaks = new Set<string>(initialLeak.kinds);
+      let cleanedForCheck = initialLeak.text;
+      let raw = initialRaw;
+
+      // 情况 A：检测到泄漏且剥离后完全为空（整条输出全是工具/思考块）→ 静默重试 1 次
+      if (initialLeak.leaked && !cleanedForCheck && policy.budgetState !== "exhausted") {
+        const retried = await this.retryLeak(messages, policy.maxOutputTokens);
+        if (retried) {
+          const retryLeak = sanitizeModelLeaks(retried);
+          for (const k of retryLeak.kinds) detectedLeaks.add(k);
+          raw = retryLeak.text;
+          cleanedForCheck = retryLeak.text;
+        } else {
+          raw = "";
+        }
+      } else if (initialLeak.leaked) {
+        // 情况 B：剥离后仍有正常正文 → 直接使用干净正文，不浪费 Token 重试
+        raw = cleanedForCheck;
+      }
+
       if (raw && styleGuard(raw).violation && !policy.isPeak && policy.budgetState !== "exhausted") {
         raw = await this.retryStyle(raw, messages, policy.maxOutputTokens);
+        const styleRetryLeak = sanitizeModelLeaks(raw);
+        for (const k of styleRetryLeak.kinds) detectedLeaks.add(k);
+        raw = styleRetryLeak.text;
       }
 
       const quoteCandidates = messagesBefore(paths, config, now + 1, 30).filter((m) => m.ts >= this.historyFrom);
@@ -360,7 +385,8 @@ export class ChatAgent {
         system: system.slice(0, 8000),
         nowBlock: nowBlock.slice(0, 6000),
         history: history.slice(-12),
-        raw: raw.slice(0, 4000),
+        raw: initialRaw.slice(0, 4000),
+        leaks: [...detectedLeaks],
         toolCalls: result.toolCalls,
         bubbles: parsed.bubbles,
         silent: parsed.silent,
@@ -679,6 +705,42 @@ ${body}` },
       return result.content.trim() || raw;
     } catch {
       return raw;
+    }
+  }
+
+  private async retryLeak(messages: LLMMessage[], maxTokens: number): Promise<string> {
+    const { config, paths } = this.ctx;
+    try {
+      const result = await callLLM(
+        config,
+        [
+          ...messages,
+          {
+            role: "user",
+            content: "（直接用平时聊天的口语回复上面那句话。不要输出任何尖括号标签、XML、JSON 或思考过程。）",
+          },
+        ],
+        {
+          maxTokens: Math.min(maxTokens, 300),
+          temperature: 0.9,
+          signal: this.abort?.signal,
+          attempts: SIDE_ATTEMPTS,
+          timeoutMs: SIDE_TIMEOUT_MS,
+        },
+      );
+      recordUsage(paths, config, {
+        model: result.model,
+        provider: config.model.provider,
+        promptTokens: result.usage.prompt_tokens,
+        completionTokens: result.usage.completion_tokens,
+        cacheHitTokens: result.usage.prompt_cache_hit_tokens,
+        cacheMissTokens: result.usage.prompt_cache_miss_tokens,
+        peak: isPeak(config, Date.now()),
+        kind: "leak-retry",
+      });
+      return result.content.trim();
+    } catch {
+      return "";
     }
   }
 

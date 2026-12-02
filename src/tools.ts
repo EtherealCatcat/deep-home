@@ -8,6 +8,7 @@ import { readDiary } from "./diaryStore.js";
 import { findSticker, listStickers } from "./stickers.js";
 import { appendTimeline } from "./timeline.js";
 import { appendNote, readNotes, rssRead, webRead, webSearch, wrapUntrusted } from "./web.js";
+import { stripModelLeaks } from "./leakGuard.js";
 
 export interface OutboxItem {
   kind: "sticker" | "image" | "text";
@@ -225,10 +226,10 @@ const TOOLS: ToolDefinition[] = [
       additionalProperties: false,
     },
     run(ctx, args) {
-      const text = str(args, "text");
-      if (!text) return "（还是先不说了。）";
-      if (ctx.tellOwner) return ctx.tellOwner(text);
-      ctx.outbox.push({ kind: "text", text });
+      const clean = stripModelLeaks(str(args, "text"));
+      if (!clean) return "没想好要说什么。";
+      if (ctx.tellOwner) return ctx.tellOwner(clean);
+      ctx.outbox.push({ kind: "text", text: clean });
       return "（说给他听了。）";
     },
   },
