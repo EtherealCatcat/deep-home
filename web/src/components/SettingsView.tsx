@@ -25,6 +25,7 @@ import { getAutostart, setAutostart } from "../autostart";
 import { initNotifications, setNotificationsEnabled } from "../notify";
 import type { AppConfig, Phase, SettingsPayload } from "../types";
 import { Badge, Card, Labeled, Loading, SectionTitle } from "./ui";
+import { ScheduleBar } from "./ScheduleBar";
 
 function awakeMinutes(sleepMin: number, wakeMin: number): number {
   return (sleepMin - wakeMin + 1440) % 1440;
@@ -37,15 +38,6 @@ function awakeLabel(minutes: number): string {
 
 const MIN_AWAKE = 360;
 const MAX_AWAKE = 1200;
-
-function scheduleCombos(life: AppConfig["life"]): { label: string; minutes: number }[] {
-  return [
-    { label: "工作日", minutes: awakeMinutes(life.sleepMin, life.wakeMin) },
-    { label: "周五", minutes: awakeMinutes(life.weekendSleepMin, life.wakeMin) },
-    { label: "周六", minutes: awakeMinutes(life.weekendSleepMin, life.weekendWakeMin) },
-    { label: "周日", minutes: awakeMinutes(life.sleepMin, life.weekendWakeMin) },
-  ];
-}
 
 function phaseLabel(phase: Phase): string {
   return phase === "asleep" ? "睡着" : phase === "waking" ? "刚醒" : phase === "sleepy" ? "有点困" : "醒着";
@@ -170,6 +162,13 @@ export function SettingsView({
     config && edit({ ...config, behavior: { ...config.behavior, ...value } });
   const patchLife = (value: Partial<AppConfig["life"]>) =>
     config && edit({ ...config, life: { ...config.life, ...value } });
+  const updateUnifiedSchedule = (next: { wakeMin: number; sleepMin: number }) =>
+    patchLife({
+      wakeMin: next.wakeMin,
+      sleepMin: next.sleepMin,
+      weekendWakeMin: next.wakeMin,
+      weekendSleepMin: next.sleepMin,
+    });
   const patchSpeak = (value: Partial<AppConfig["speak"]>) =>
     config && edit({ ...config, speak: { ...config.speak, ...value } });
   const patchMood = (value: Partial<AppConfig["mood"]>) =>
@@ -267,18 +266,25 @@ export function SettingsView({
       showToast("先给她起个名字，再保存设置。", "error");
       return;
     }
-    const combos = scheduleCombos(next.life);
-    const bad = combos.find((item) => item.minutes === 0 || item.minutes < MIN_AWAKE || item.minutes > MAX_AWAKE);
-    if (bad) {
-      const message = `「${bad.label}」清醒 ${awakeLabel(bad.minutes)}，需要在 6–20 小时之间。`;
+    const dailyAwake = awakeMinutes(next.life.sleepMin, next.life.wakeMin);
+    if (dailyAwake === 0 || dailyAwake < MIN_AWAKE || dailyAwake > MAX_AWAKE) {
+      const message = `每日清醒 ${awakeLabel(dailyAwake)}，需要在 6–20 小时之间。`;
       setScheduleError(message);
       showToast(message, "error");
       return;
     }
+    const unifiedConfig: AppConfig = {
+      ...next,
+      life: {
+        ...next.life,
+        weekendWakeMin: next.life.wakeMin,
+        weekendSleepMin: next.life.sleepMin,
+      },
+    };
     setScheduleError(null);
     setSaving(true);
     try {
-      const result = await api.saveSettings(next);
+      const result = await api.saveSettings(unifiedConfig);
       const fresh = await api.settings();
       setPayload(fresh);
       setConfig(fresh.config);
@@ -529,53 +535,11 @@ export function SettingsView({
               <Clock className="h-3 w-3" />
               作息
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Labeled label="工作日睡">
-                <input
-                  type="time"
-                  value={minToClock(config.life.sleepMin)}
-                  onChange={(event) => patchLife({ sleepMin: clockToMin(event.target.value) })}
-                  className="input-warm"
-                />
-              </Labeled>
-              <Labeled label="工作日醒">
-                <input
-                  type="time"
-                  value={minToClock(config.life.wakeMin)}
-                  onChange={(event) => patchLife({ wakeMin: clockToMin(event.target.value) })}
-                  className="input-warm"
-                />
-              </Labeled>
-              <Labeled label="周末睡">
-                <input
-                  type="time"
-                  value={minToClock(config.life.weekendSleepMin)}
-                  onChange={(event) => patchLife({ weekendSleepMin: clockToMin(event.target.value) })}
-                  className="input-warm"
-                />
-              </Labeled>
-              <Labeled label="周末醒">
-                <input
-                  type="time"
-                  value={minToClock(config.life.weekendWakeMin)}
-                  onChange={(event) => patchLife({ weekendWakeMin: clockToMin(event.target.value) })}
-                  className="input-warm"
-                />
-              </Labeled>
-            </div>
-            <div className="mt-3 space-y-1.5 rounded-xl bg-ink/[0.03] px-3 py-2 text-[10px] text-ink-faint">
-              {(() => {
-                return scheduleCombos(config.life).map((item) => {
-                  const invalid = item.minutes === 0 || item.minutes < MIN_AWAKE || item.minutes > MAX_AWAKE;
-                  return (
-                    <div key={item.label} className={invalid ? "text-[#b4553f]" : ""}>
-                      {item.label}清醒 {awakeLabel(item.minutes)}
-                      {invalid ? "（应在 6–20 小时）" : ""}
-                    </div>
-                  );
-                });
-              })()}
-            </div>
+            <ScheduleBar
+              wakeMin={config.life.wakeMin}
+              sleepMin={config.life.sleepMin}
+              onChange={updateUnifiedSchedule}
+            />
             {scheduleError ? (
               <div className="mt-2 flex items-start gap-1.5 text-[10px] leading-4 text-[#b4553f]">
                 <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
