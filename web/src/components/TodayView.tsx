@@ -50,8 +50,8 @@ function RoutineCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const current = routine.current;
-  const past = routine.past;
-  const visiblePast = expanded ? past : past.slice(-4);
+  const past = [...routine.past].reverse();
+  const visiblePast = expanded ? past : past.slice(0, 4);
   const hiddenCount = Math.max(0, past.length - 4);
 
   return (
@@ -98,7 +98,7 @@ function RoutineCard({
               onClick={() => setExpanded((v) => !v)}
               className="pt-1 text-[10.5px] text-ink-faint transition hover:text-ink"
             >
-              {expanded ? "收起前面几段" : `展开全部 ${past.length} 项`}
+              {expanded ? "收起更早几段" : `展开全部 ${past.length} 项`}
             </button>
           ) : null}
         </div>
