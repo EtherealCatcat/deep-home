@@ -337,9 +337,18 @@ function makeSlot(
   };
 }
 
-function computeSignature(schedule: Schedule, own: OwnTimeState, diaryAt: number): string {
+function computeBaseSignature(schedule: Schedule, own: OwnTimeState): string {
   const ownSig = `${own.day}:${own.nextAt}:${own.activeUntil}`;
-  return `${schedule.wakeAt}:${schedule.sleepAt}:${ownSig}:${diaryAt}`;
+  return `${schedule.wakeAt}:${schedule.sleepAt}:${ownSig}`;
+}
+
+function computeSignature(
+  schedule: Schedule,
+  own: OwnTimeState,
+  diarySlotAt: number,
+  diaryDone: boolean,
+): string {
+  return `${computeBaseSignature(schedule, own)}:${diaryDone ? "done" : diarySlotAt}`;
 }
 
 function tsOnDay(day: string, minutes: number, timezone: string): number {
@@ -397,6 +406,7 @@ function buildWindowSlots(input: {
   prevAction?: RoutineActionId;
   existingOutdoors?: boolean;
   existingNap?: boolean;
+  existingDiary?: boolean;
 }): RoutineSlot[] {
   const {
     day,
@@ -443,8 +453,8 @@ function buildWindowSlots(input: {
     }
   }
 
-  // 3. diary (locked)
-  if (diaryEnabled) {
+  // 3. diary (locked)：每天最多一次，若已存在或当天已写完则不再排
+  if (diaryEnabled && !input.existingDiary) {
     const dStart = diarySlotAt >= W && diarySlotAt < S ? diarySlotAt : S - 45 * 60_000;
     const dEnd = Math.min(S, dStart + 20 * 60_000);
     if (dStart < windowEnd && dEnd > windowStart) {
@@ -656,11 +666,30 @@ export function ensureDailyRoutine(
   const own = loadOwn(p);
   const mood = decay(loadMood(p, config), config, now);
   const diarySlotAt = life.diarySlotDay === schedule.day ? life.diarySlotAt : 0;
-  const sig = computeSignature(schedule, own, diarySlotAt);
+  const diaryDone = life.lastDiary === schedule.day;
+  const baseSig = computeBaseSignature(schedule, own);
+  const sig = computeSignature(schedule, own, diarySlotAt, diaryDone);
 
   const existing = loadRoutine(p);
   if (existing && existing.day === schedule.day && existing.scheduleSignature === sig) {
     return existing;
+  }
+
+  // 自动写日记在预定槽位内写完并 clearSlot 后，仅刷新签名，不无谓重排后续槽位
+  if (
+    existing &&
+    existing.day === schedule.day &&
+    diaryDone &&
+    existing.scheduleSignature.startsWith(`${baseSig}:`) &&
+    existing.slots.some((s) => s.action === "diary" && s.startAt <= now)
+  ) {
+    const refreshed: DailyRoutineState = {
+      ...existing,
+      scheduleSignature: sig,
+      updatedAt: now,
+    };
+    saveRoutine(p, refreshed);
+    return refreshed;
   }
 
   const rng = mulberry32(hashSeed(`${schedule.day}:${schedule.wakeAt}`));
@@ -680,6 +709,7 @@ export function ensureDailyRoutine(
       timezone: config.behavior.timezone,
       rng,
       startIndex: 0,
+      existingDiary: diaryDone,
     });
     const next: DailyRoutineState = {
       version: 1,
@@ -730,6 +760,7 @@ export function ensureDailyRoutine(
           prevAction: lastKept?.action,
           existingOutdoors: kept.some((s) => s.action === "outdoors"),
           existingNap: kept.some((s) => s.action === "nap"),
+          existingDiary: diaryDone || kept.some((s) => s.action === "diary"),
         })
       : [];
 

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, ensureLayout, paths as makePaths, saveConfig } from "../src/config.js";
+import { loadLife, saveLife } from "../src/life.js";
 import { deriveLiveView } from "../src/room/engine.js";
 import { DEFAULT_ROOM_ENV } from "../src/room/types.js";
 import {
@@ -137,6 +138,100 @@ describe("daily routine schedule generation", () => {
     const lateNight = new Date("2026-12-02T02:00:00+08:00").getTime();
     const asleepSnap = getRoutineSnapshot(p, config, lateNight);
     expect(asleepSnap.current?.action).toBe("sleep");
+  });
+
+  it("does not generate a second diary slot after diary completes and clears diarySlotAt", () => {
+    const p = createTempPaths();
+    const config = makeConfig({ wakeMin: 8 * 60, sleepMin: 30 }); // 08:00 -> next day 00:30
+    const diaryAt = new Date("2026-12-02T23:35:00+08:00").getTime();
+    const life = loadLife(p);
+    life.diarySlotDay = "2026-12-02";
+    life.diarySlotAt = diaryAt;
+    saveLife(p, life);
+
+    const beforeWrite = ensureDailyRoutine(p, config, new Date("2026-12-02T23:30:00+08:00").getTime());
+    const initialDiaries = beforeWrite.slots.filter((s) => s.action === "diary");
+    expect(initialDiaries).toHaveLength(1);
+    expect(initialDiaries[0].startAt).toBe(diaryAt);
+    expect(initialDiaries[0].endAt).toBe(diaryAt + 20 * 60_000);
+
+    // 23:36 写完日记并清零 diarySlotAt
+    const doneLife = loadLife(p);
+    doneLife.lastDiary = "2026-12-02";
+    doneLife.diarySlotDay = "";
+    doneLife.diarySlotAt = 0;
+    saveLife(p, doneLife);
+
+    const afterWrite = ensureDailyRoutine(p, config, new Date("2026-12-02T23:36:00+08:00").getTime());
+    const finalDiaries = afterWrite.slots.filter((s) => s.action === "diary");
+    expect(finalDiaries).toHaveLength(1);
+    expect(finalDiaries[0].startAt).toBe(diaryAt);
+    expect(finalDiaries[0].endAt).toBe(diaryAt + 20 * 60_000);
+
+    for (let i = 1; i < afterWrite.slots.length; i++) {
+      expect(afterWrite.slots[i].startAt).toBe(afterWrite.slots[i - 1].endAt);
+      expect(afterWrite.slots[i].action).not.toBe(afterWrite.slots[i - 1].action);
+    }
+  });
+
+  it("does not add another diary slot when sleepMin is extended after diary is done", () => {
+    const p = createTempPaths();
+    const config = makeConfig({ wakeMin: 8 * 60, sleepMin: 30 });
+    const diaryAt = new Date("2026-12-02T23:35:00+08:00").getTime();
+    const life = loadLife(p);
+    life.diarySlotDay = "2026-12-02";
+    life.diarySlotAt = diaryAt;
+    saveLife(p, life);
+
+    ensureDailyRoutine(p, config, new Date("2026-12-02T23:30:00+08:00").getTime());
+
+    const doneLife = loadLife(p);
+    doneLife.lastDiary = "2026-12-02";
+    doneLife.diarySlotDay = "";
+    doneLife.diarySlotAt = 0;
+    saveLife(p, doneLife);
+    ensureDailyRoutine(p, config, new Date("2026-12-02T23:36:00+08:00").getTime());
+
+    // 23:40 延后睡点到 01:30
+    config.life.sleepMin = 90;
+    saveConfig(p, config);
+    const extended = ensureDailyRoutine(p, config, new Date("2026-12-02T23:40:00+08:00").getTime());
+    expect(extended.slots.filter((s) => s.action === "diary")).toHaveLength(1);
+  });
+
+  it("removes future diary slot when diary is written manually earlier in the day", () => {
+    const p = createTempPaths();
+    const config = makeConfig({ wakeMin: 8 * 60, sleepMin: 23 * 60 + 30 });
+    const initial = ensureDailyRoutine(p, config, new Date("2026-12-02T09:00:00+08:00").getTime());
+    expect(initial.slots.filter((s) => s.action === "diary")).toHaveLength(1);
+
+    const life = loadLife(p);
+    life.lastDiary = "2026-12-02";
+    life.diarySlotAt = 0;
+    life.diarySlotDay = "";
+    saveLife(p, life);
+
+    const updated = ensureDailyRoutine(p, config, new Date("2026-12-02T15:00:00+08:00").getTime());
+    expect(updated.slots.filter((s) => s.action === "diary")).toHaveLength(0);
+    for (let i = 1; i < updated.slots.length; i++) {
+      expect(updated.slots[i].startAt).toBe(updated.slots[i - 1].endAt);
+      expect(updated.slots[i].action).not.toBe(updated.slots[i - 1].action);
+    }
+  });
+
+  it("keeps exactly one diary slot when sleepMin changes while inside the default diary slot", () => {
+    const p = createTempPaths();
+    const config = makeConfig({ wakeMin: 8 * 60, sleepMin: 23 * 60 + 30 });
+    const morning = ensureDailyRoutine(p, config, new Date("2026-12-02T09:00:00+08:00").getTime());
+    const diarySlot = morning.slots.find((s) => s.action === "diary")!;
+    expect(diarySlot).toBeDefined();
+
+    // 在默认 diary 槽位进行中延后睡点
+    config.life.sleepMin = 90; // 次日 01:30
+    saveConfig(p, config);
+    const midDiary = diarySlot.startAt + 5 * 60_000;
+    const updated = ensureDailyRoutine(p, config, midDiary);
+    expect(updated.slots.filter((s) => s.action === "diary")).toHaveLength(1);
   });
 });
 
