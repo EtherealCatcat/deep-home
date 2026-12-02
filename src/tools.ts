@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import type { AppConfig, SceneKind, TimelineEvent } from "./types.js";
 import type { Paths } from "./config.js";
 import type { MemoryStore } from "./memory.js";
@@ -218,24 +216,6 @@ const TOOLS: ToolDefinition[] = [
       }
       ctx.outbox.push({ kind: "sticker", text: sticker.name, meta: { sticker } });
       return "（发了一个表情）";
-    },
-  },
-  {
-    name: "send_image",
-    description: "发一张本机 media 目录里的图片给主人。",
-    scenes: ["chat"],
-    parameters: {
-      type: "object",
-      properties: { path: { type: "string", description: "media 目录下的文件名。" } },
-      required: ["path"],
-      additionalProperties: false,
-    },
-    run(ctx, args) {
-      const raw = path.basename(str(args, "path"));
-      const file = path.join(ctx.paths.media, raw);
-      if (!raw || !fs.existsSync(file)) return "这张图找不到。";
-      ctx.outbox.push({ kind: "image", text: raw, meta: { file } });
-      return "（发了张图）";
     },
   },
   {

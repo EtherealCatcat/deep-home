@@ -5,7 +5,7 @@ import path from "node:path";
 import { DEFAULT_CONFIG, ensureLayout, paths } from "../src/config.js";
 import type { MemoryStore } from "../src/memory.js";
 import type { ToolContext } from "../src/tools.js";
-import { runTool, toolSchemas } from "../src/tools.js";
+import { runTool, toolSchemas, toolsForScene } from "../src/tools.js";
 import { runToolLoop } from "../src/agentLoop.js";
 import { callLLM } from "../src/llm.js";
 import { webRead, webSearch } from "../src/web.js";
@@ -77,6 +77,12 @@ describe("chat web tool exposure & gating", () => {
     expect(blocked).not.toContain("web_read");
     expect(blocked).not.toContain("web_search");
     expect(blocked).not.toContain("rss_read");
+  });
+
+  it("does not expose send_image in any scene", () => {
+    expect(toolsForScene("chat").some((t) => t.name === "send_image")).toBe(false);
+    expect(toolsForScene("own").some((t) => t.name === "send_image")).toBe(false);
+    expect(toolsForScene("diary").some((t) => t.name === "send_image")).toBe(false);
   });
 
   it("blocks web_read and web_search in runTool when ctx.allowWeb is false", async () => {
