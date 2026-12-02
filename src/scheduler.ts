@@ -43,6 +43,8 @@ import {
   providerSnapshot,
 } from "./provider.js";
 import { maybeRunDeskReply } from "./room/deskReply.js";
+import { ensureDailyRoutine } from "./routine.js";
+import { maybePlanRoutineWithLLM } from "./routinePlanner.js";
 
 const DIARY_LATEST_BEFORE_SLEEP_MS = 15 * 60_000;
 
@@ -217,6 +219,24 @@ export class Scheduler {
       );
     } catch {
       // 房间回条失败静默等待下一轮，不发错误事件
+    }
+
+    // 全天生活日程：本地确定性兜底 + 每日最多一次低频角色参与规划。
+    ensureDailyRoutine(paths, config, now);
+    try {
+      await maybePlanRoutineWithLLM(
+        {
+          config,
+          paths,
+          memory: this.ctx.memory,
+          persona: this.ctx.persona,
+          agentBusy: agent.busy,
+          onChange,
+        },
+        now,
+      );
+    } catch {
+      // 日程规划失败静默保留本地骨架，不发错误事件
     }
 
     onChange();

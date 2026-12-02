@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { api, formatDay, formatTime, relativeTime } from "../api";
-import type { Reminder, Status, TimelineEvent, TimelineLink } from "../types";
+import type { Reminder, RoutineSnapshot, Status, TimelineEvent, TimelineLink } from "../types";
 import { Badge, Card, SectionTitle } from "./ui";
 
 const LINK_CLASS =
@@ -40,6 +40,77 @@ const eventMeta: Record<string, { icon: typeof Sun; tone: string }> = {
   own: { icon: Compass, tone: "text-sea" },
   share: { icon: Share2, tone: "text-coral" },
 };
+
+function RoutineCard({
+  routine,
+  dayType,
+}: {
+  routine: RoutineSnapshot;
+  dayType?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const current = routine.current;
+  const past = routine.past;
+  const visiblePast = expanded ? past : past.slice(-4);
+  const hiddenCount = Math.max(0, past.length - 4);
+
+  return (
+    <Card className="p-5">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="text-[10px] uppercase tracking-[0.18em] text-ink-faint">她的一天</div>
+        {dayType ? <span className="text-[10px] text-ink-faint">{dayType}</span> : null}
+      </div>
+
+      {current ? (
+        <div className="rounded-xl border border-sea/20 bg-sea/[0.06] px-3.5 py-3">
+          <div className="mb-1 flex items-center justify-between text-[10.5px] text-sea-deep">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="h-1.5 w-1.5 rounded-full bg-sea" />
+              {current.label}
+            </span>
+            <span className="tabular text-ink-faint">{formatTime(current.startAt)} 起</span>
+          </div>
+          <div className="text-[13px] font-medium text-ink">{current.status}</div>
+          <p className="mt-0.5 text-[11px] leading-5 text-ink-soft">{current.detail}</p>
+        </div>
+      ) : null}
+
+      {past.length > 0 ? (
+        <div className="mt-3 space-y-1.5">
+          {visiblePast.map((slot) => (
+            <div
+              key={slot.id}
+              title={slot.detail}
+              className="flex items-center gap-2 text-[11.5px] text-ink-soft"
+            >
+              <span className="w-10 shrink-0 tabular text-[10.5px] text-ink-faint">
+                {formatTime(slot.startAt)}
+              </span>
+              <span className="shrink-0 rounded-md bg-paper-deep/55 px-1.5 py-0.5 text-[10px] text-ink-soft">
+                {slot.label}
+              </span>
+              <span className="min-w-0 truncate text-ink-soft">{slot.status}</span>
+            </div>
+          ))}
+          {hiddenCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="pt-1 text-[10.5px] text-ink-faint transition hover:text-ink"
+            >
+              {expanded ? "收起前面几段" : `展开全部 ${past.length} 项`}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-3 border-t border-line/45 pt-2.5 text-[10px] text-ink-faint">
+        <span>预计 {formatTime(routine.sleepAt)} 睡</span>
+        {routine.hasUpcomingOwn ? <span> · 今天还有一段自己的时间</span> : null}
+      </div>
+    </Card>
+  );
+}
 
 function OwnCard({ status }: { status: Status }) {
   const own = status.own;
@@ -346,6 +417,10 @@ export function TodayView({
 
         <div className="min-w-0 space-y-4">
           <MoodCard status={status ?? emptyMoodStatus} />
+
+          {status?.routine ? (
+            <RoutineCard routine={status.routine} dayType={status.rhythm.dayType} />
+          ) : null}
 
           {status ? <OwnCard status={status} /> : null}
 

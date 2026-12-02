@@ -13,6 +13,7 @@ import { addDays, formatClock, weekdayCN } from "./time.js";
 import { getSchedule, lastSleepAtBefore, scheduleDayKey, scheduleDayRange, type Schedule } from "./schedule.js";
 import { runToolLoop } from "./agentLoop.js";
 import { saveDiary, readDiary } from "./diaryStore.js";
+import { routinePromptSummary } from "./routine.js";
 
 export interface DiaryContext {
   config: AppConfig;
@@ -145,6 +146,7 @@ export async function writeDiary(target: DiaryTarget, ctx: DiaryContext): Promis
   }
 
   const timeline = timelineForPromptBetween(paths, config, wakeAt, sleepAt);
+  const routineSummary = routinePromptSummary(paths, config, day);
   const relationship = loadRelationship(paths, config);
   const system = buildSystem({
     config,
@@ -165,6 +167,7 @@ export async function writeDiary(target: DiaryTarget, ctx: DiaryContext): Promis
     "",
     "## 今天发生的事",
     timeline || "（今天没什么特别的。）",
+    routineSummary ? `\n## 今天大概怎么过的\n${routineSummary}` : "",
     "",
     "## 今天和主人的聊天",
     transcript || "（今天没有聊天。）",

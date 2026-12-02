@@ -14,6 +14,7 @@ import type {
   RoomPin,
   RoomShelfView,
   RoomSnapshot,
+  RoutineSnapshot,
   RoomWeather,
   SettingsPayload,
   Sticker,
@@ -164,6 +165,7 @@ export const api = {
   reaction: (text: string) =>
     request<{ ok: boolean }>("/api/reaction", { method: "POST", body: JSON.stringify({ text }) }),
   room: () => request<RoomSnapshot>("/api/room"),
+  routineToday: () => request<RoutineSnapshot>("/api/routine/today"),
   roomCatalog: () => request<{ catalog: DeskCatalogItem[] }>("/api/room/catalog"),
   roomPlaceItem: (catalogId: string) =>
     request<RoomInteractionResult>("/api/room/desk/item", {

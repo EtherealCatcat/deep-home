@@ -1,6 +1,7 @@
 import { zonedParts } from "../time.js";
 import type { MoodState, Sticker } from "../types.js";
 import type { Phase } from "../rhythm.js";
+import { ROUTINE_ACTION_POSTURE, type RoutineSlot } from "../routine.js";
 import type {
   CoexistMode,
   RoomAnchor,
@@ -110,8 +111,9 @@ export function deriveLiveView(input: {
   mood: MoodState;
   now: number;
   timezone: string;
+  routineSlot?: Pick<RoutineSlot, "action" | "status" | "detail"> | null;
 }): RoomLiveView {
-  const { env, rhythmPhase, mood, now, timezone } = input;
+  const { env, rhythmPhase, mood, now, timezone, routineSlot } = input;
   const timeOfDay = resolveTimeOfDay(now, timezone);
   const moodTone = resolveMoodTone(mood);
   const tuckedRecently = env.lastTuckedAt > 0 && now - env.lastTuckedAt < 30 * 60_000;
@@ -122,6 +124,7 @@ export function deriveLiveView(input: {
   const seed = Math.abs(dayBucket * 31 + halfHourBucket);
 
   let posture: RoomPosture;
+  let alignedFromRoutine = false;
   if (env.activeSession !== null && rhythmPhase !== "asleep") {
     posture = "coexisting";
   } else if (rhythmPhase === "asleep") {
@@ -132,6 +135,9 @@ export function deriveLiveView(input: {
     posture = "sleepy_bed";
   } else if (moodTone === "low") {
     posture = LOW_MOOD_POOL[halfHourBucket % LOW_MOOD_POOL.length];
+  } else if (routineSlot && ROUTINE_ACTION_POSTURE[routineSlot.action]) {
+    posture = ROUTINE_ACTION_POSTURE[routineSlot.action];
+    alignedFromRoutine = true;
   } else if (env.recordPlaying && seed % 4 !== 0) {
     posture = "record_vibe";
   } else if (env.weather === "rain" && env.windowOpen && seed % 3 !== 0) {
@@ -142,12 +148,14 @@ export function deriveLiveView(input: {
 
   const anchor = POSTURE_ANCHOR[posture];
   const canPoke = rhythmPhase !== "asleep";
+  const caption =
+    alignedFromRoutine && routineSlot?.status ? routineSlot.status : POSTURE_CAPTION[posture];
 
   return {
     timeOfDay,
     posture,
     anchor,
-    caption: POSTURE_CAPTION[posture],
+    caption,
     ambientHint: buildAmbientHint(env, timeOfDay, tuckedRecently, fishFedRecently),
     rhythmPhase,
     moodTone,

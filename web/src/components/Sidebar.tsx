@@ -2,6 +2,7 @@ import {
   BookOpen,
   Brain,
   Bug,
+  Clock3,
   Feather,
   Home,
   MessageCircle,
@@ -94,6 +95,29 @@ export function Sidebar({
       </nav>
 
       <div className="mt-auto space-y-3 pt-6">
+        <button
+          type="button"
+          onClick={() => onNavigate("today")}
+          className="paper-inset block w-full px-3 py-2.5 text-left transition hover:border-sea/35"
+          title="查看她今天的生活日程"
+        >
+          <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-ink-faint">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 className="h-3 w-3" />
+              此刻
+            </span>
+            {status?.routine?.current?.action === "outdoors" ? (
+              <span className="text-sea">外出中</span>
+            ) : null}
+          </div>
+          <div className="truncate text-[12px] text-ink-soft">
+            {status?.routine?.current?.status ?? status?.activity ?? "在书桌前发呆"}
+          </div>
+          <div className="mt-0.5 truncate text-[10.5px] text-ink-faint">
+            {status?.routine?.current?.detail ?? "台灯开着，房间很安静。"}
+          </div>
+        </button>
+
         <div className="flex items-center justify-between px-1 text-[10.5px] text-ink-faint">
           <span className="inline-flex items-center gap-1.5">
             <span

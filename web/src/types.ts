@@ -166,6 +166,7 @@ export interface Status {
   lastOwnerAt: number;
   lastMessageAt: number;
   activity: string;
+  routine?: RoutineSnapshot;
   provider: ProviderSnapshot;
   network: { available: boolean };
   lastChatError?: ChatError;
@@ -178,6 +179,50 @@ export interface Status {
     lastResult: string;
     unread: number;
   };
+}
+
+export type RoutineActionId =
+  | "wake_up"
+  | "breakfast"
+  | "lunch"
+  | "dinner"
+  | "reading"
+  | "tea"
+  | "listening"
+  | "daydream"
+  | "watching_fish"
+  | "tidying"
+  | "writing"
+  | "window"
+  | "nap"
+  | "outdoors"
+  | "own_time"
+  | "bath"
+  | "diary"
+  | "sleep";
+
+export type RoutineSlotKind = "anchor" | "meal" | "system" | "leisure" | "outdoor";
+
+export interface RoutineSlot {
+  id: string;
+  action: RoutineActionId;
+  label: string;
+  status: string;
+  detail: string;
+  startAt: number;
+  endAt: number;
+  kind: RoutineSlotKind;
+  locked?: boolean;
+  source: "local" | "llm";
+}
+
+export interface RoutineSnapshot {
+  day: string;
+  current: RoutineSlot | null;
+  past: RoutineSlot[];
+  sleepAt: number;
+  hasUpcomingOwn: boolean;
+  llmPlanned: boolean;
 }
 
 export interface QuoteRef {

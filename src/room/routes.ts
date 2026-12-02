@@ -5,6 +5,7 @@ import type { ServerEvent } from "../events.js";
 import { loadLife } from "../life.js";
 import { loadMood } from "../mood.js";
 import { getRhythm } from "../rhythm.js";
+import { getRoutineSnapshot } from "../routine.js";
 import { logicalDayKey } from "../schedule.js";
 import { listStickers } from "../stickers.js";
 import type { AppConfig } from "../types.js";
@@ -131,12 +132,14 @@ export function buildRoomSnapshotWithSync(
   const life = loadLife(p);
   const rhythm = getRhythm(config, life, now);
   const mood = loadMood(p, config);
+  const routineSnap = getRoutineSnapshot(p, config, now);
   const live = deriveLiveView({
     env,
     rhythmPhase: rhythm.phase,
     mood,
     now,
     timezone: config.behavior.timezone,
+    routineSlot: routineSnap.current,
   });
 
   const desk = loadRoomDesk(p, config, now);

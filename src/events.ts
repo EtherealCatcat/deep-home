@@ -2,6 +2,9 @@ import type { ChatMessage, MoodState, Relationship, TimelineEvent, UsageDay } fr
 import type { CostPolicy } from "./pricing.js";
 import type { Phase } from "./rhythm.js";
 import type { ChatError, ProviderSnapshot } from "./provider.js";
+import type { RoutineSlot, RoutineSnapshot } from "./routine.js";
+
+export type { RoutineSlot, RoutineSnapshot } from "./routine.js";
 
 export interface StatusSnapshot {
   name: string;
@@ -34,6 +37,7 @@ export interface StatusSnapshot {
   lastOwnerAt: number;
   lastMessageAt: number;
   activity: string;
+  routine: RoutineSnapshot;
   provider: ProviderSnapshot;
   network: { available: boolean };
   lastChatError?: ChatError;

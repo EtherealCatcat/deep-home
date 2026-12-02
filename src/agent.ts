@@ -34,6 +34,7 @@ import { cleanReply, parseReply, styleGuard, typingMs, gapMs } from "./reply.js"
 import { runToolLoop } from "./agentLoop.js";
 import type { ToolContext, OutboxItem } from "./tools.js";
 import { loadOwn, queueShare, recentOwnResult, resetShareDay, saveOwn } from "./own.js";
+import { currentRoutineSlot } from "./routine.js";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -260,6 +261,12 @@ export class ChatAgent {
         yesterdaySummary: yesterdayDigest(paths, config),
         persona: this.ctx.persona,
       });
+      const ownResult = recentOwnResult(loadOwn(paths), now);
+      const routineSlot = currentRoutineSlot(paths, config, now);
+      const activity =
+        routineSlot && !(routineSlot.action === "own_time" && ownResult)
+          ? `${routineSlot.status}（${routineSlot.detail}）`
+          : ownResult;
       const nowBlock = buildNow({
         config,
         kind: "chat",
@@ -275,7 +282,7 @@ export class ChatAgent {
         recalls,
         justRemembered,
         stickers,
-        activity: recentOwnResult(loadOwn(paths), now),
+        activity,
       });
 
       const body = proactive

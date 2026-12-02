@@ -42,6 +42,7 @@ import { backupFile, exists, listFiles, readText, writeText } from "./store.js";
 import { formatClock, nextClockTs, weekdayCN } from "./time.js";
 import type { ServerEvent } from "./events.js";
 import { registerRoomRoutes } from "./room/routes.js";
+import { ensureDailyRoutine, getRoutineSnapshot } from "./routine.js";
 
 const root = dataRoot();
 const p = paths(root);
@@ -536,6 +537,8 @@ app.get("/api/stickers", async () => ({ stickers: listStickers(p) }));
 
 registerRoomRoutes(app, { paths: p, getConfig: () => config, broadcast, onChange });
 
+app.get("/api/routine/today", async () => getRoutineSnapshot(p, config, Date.now()));
+
 app.get("/api/own", async () => {
   const state = loadOwn(p);
   return {
@@ -771,6 +774,7 @@ app.put("/api/settings", async (request, reply) => {
   if (scheduleRelevantChanged) {
     const schedule = getSchedule(config, now, loadLife(p));
     reconcileOwnAfterScheduleChange(p, config, now, schedule);
+    ensureDailyRoutine(p, config, now);
   }
   refreshContext();
   onChange();
