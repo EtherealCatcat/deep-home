@@ -37,7 +37,7 @@ import { loadOwn, markOwnSeen, ownStateSnapshot, reconcileOwnAfterScheduleChange
 import { readOwnLog } from "./web.js";
 import { isAllowedOrigin, isLoopbackOrigin, isRequestOriginAllowed } from "./security.js";
 import { readDayBoundary, writeDayBoundary } from "./dayBoundary.js";
-import { startWakeWatcher, wakeStats } from "./wake.js";
+import { onWake, startWakeWatcher, stopWakeWatcher, wakeStats } from "./wake.js";
 import { backupFile, exists, listFiles, readText, writeText } from "./store.js";
 import { formatClock, nextClockTs, weekdayCN } from "./time.js";
 import type { ServerEvent } from "./events.js";
@@ -140,6 +140,9 @@ function onChange(): void {
 
 const agent = new ChatAgent({ config, paths: p, memory, persona }, emit, onChange);
 const scheduler = new Scheduler({ config, paths: p, memory, persona, agent, emit, onChange });
+onWake(() => {
+  onChange();
+});
 
 function refreshContext(): void {
   const next = { config, paths: p, memory, persona };
@@ -834,6 +837,7 @@ try {
 }
 
 async function shutdown(): Promise<void> {
+  stopWakeWatcher();
   scheduler.stop();
   agent.stop();
   await app.close();

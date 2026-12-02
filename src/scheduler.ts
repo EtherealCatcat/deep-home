@@ -45,8 +45,10 @@ import {
 import { maybeRunDeskReply } from "./room/deskReply.js";
 import { ensureDailyRoutine } from "./routine.js";
 import { maybePlanRoutineWithLLM } from "./routinePlanner.js";
+import { currentWakeEpoch, onWake } from "./wake.js";
 
 const DIARY_LATEST_BEFORE_SLEEP_MS = 15 * 60_000;
+const WAKE_TICK_DELAY_MS = 3_000;
 
 export interface SchedulerContext {
   config: AppConfig;
@@ -60,17 +62,26 @@ export interface SchedulerContext {
 
 export class Scheduler {
   private timer: NodeJS.Timeout | null = null;
+  private wakeTimer: NodeJS.Timeout | null = null;
+  private unsubWake: (() => void) | null = null;
   private ticking = false;
+  /** 已完成唤醒探活处理的最高 wakeEpoch；初始化为当前值，避免进程启动误触发。 */
+  private handledWakeEpoch = currentWakeEpoch();
 
   constructor(private ctx: SchedulerContext) {}
 
   start(): void {
     if (this.timer) return;
+    this.handledWakeEpoch = currentWakeEpoch();
     const life = loadLife(this.ctx.paths);
     if (!life.lastTick) {
       life.lastTick = Date.now();
       saveLife(this.ctx.paths, life);
     }
+    this.unsubWake?.();
+    this.unsubWake = onWake(() => {
+      this.scheduleWakeTick();
+    });
     this.timer = setInterval(() => {
       void this.tick();
     }, 60_000);
@@ -79,9 +90,22 @@ export class Scheduler {
     }, 1500);
   }
 
+  private scheduleWakeTick(delayMs = WAKE_TICK_DELAY_MS): void {
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = setTimeout(() => {
+      this.wakeTimer = null;
+      void this.tick();
+    }, delayMs);
+    this.wakeTimer.unref?.();
+  }
+
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+    this.unsubWake?.();
+    this.unsubWake = null;
   }
 
   setContext(ctx: SchedulerContext): void {
@@ -104,17 +128,21 @@ export class Scheduler {
   private async runTick(): Promise<void> {
     const { config, paths, agent, emit, onChange } = this.ctx;
     const now = Date.now();
-    let life = loadLife(paths);
-    const gap = life.lastTick ? now - life.lastTick : 0;
+    const latestWakeEpoch = currentWakeEpoch();
+    const hasPendingWake = latestWakeEpoch > this.handledWakeEpoch;
 
     let wakeOffline = false;
-    if (gap > 3 * 60_000 && life.lastTick > 0) {
+    if (hasPendingWake) {
+      // 标记本代唤醒已进入探活处理（若探测期间又发生一次新唤醒，latestWakeEpoch < currentWakeEpoch() 会留待下一轮继续处理）
+      this.handledWakeEpoch = latestWakeEpoch;
       // 刚睡醒先探一次：Wi-Fi/DNS 还没恢复时，别让 own、日记、整理一起各等两分钟。
-      life.lastResumeGapAt = now;
       const probe = await probeProviderReachable(config);
       noteProviderProbe(probe.reachable, probe.status);
       wakeOffline = !probe.reachable;
     }
+
+    // 在 await 之后重新读取 life.json 再写 lastTick，彻底消除与 wake.ts 写入 lastWakeAt 的并发覆写竞态。
+    let life = loadLife(paths);
     life.lastTick = now;
     saveLife(paths, life);
 
