@@ -633,8 +633,9 @@ app.post("/api/test-model", async (request) => {
   if (!cfg.model.apiKey.trim()) return { ok: false, error: "还没有填 API Key。" };
   try {
     const result = await callLLM(cfg, [{ role: "user", content: "只回两个字：在的" }], {
-      maxTokens: 20,
+      maxTokens: 64,
       temperature: 0,
+      thinking: false,
       model: cfg.model.model,
       force: true,
       recordHealth: false,

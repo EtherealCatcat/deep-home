@@ -30,6 +30,7 @@ export const DESK_AT_DESK_MIN_DELAY_MS = 2 * 60_000;
 export const DESK_INDOOR_PASSING_DELAY_MS = 90 * 60_000;
 export const DESK_REPLY_MIN_DELAY_MS = DESK_AT_DESK_MIN_DELAY_MS;
 export const DESK_REPLY_COOLDOWN_MS = 20 * 60_000;
+export const DESK_FAILURE_COOLDOWN_MS = 15 * 60_000;
 
 export interface DeskReplyGuardContext {
   config: AppConfig;
@@ -83,6 +84,8 @@ export function shouldRunDeskReply(ctx: DeskReplyGuardContext, now = Date.now())
     if (now - earliestAt < requiredDelay) return false;
 
     if (desk.lastReplyAt > 0 && now - desk.lastReplyAt < DESK_REPLY_COOLDOWN_MS) return false;
+    const lastFailureAt = desk.lastFailureAt ?? 0;
+    if (lastFailureAt > 0 && now - lastFailureAt < DESK_FAILURE_COOLDOWN_MS) return false;
   }
 
   const today = logicalDayKey(config, now);
@@ -246,9 +249,10 @@ export async function maybeRunDeskReply(
       ],
       {
         model,
-        maxTokens: 160,
+        maxTokens: 320,
         temperature: 0.9,
         json: true,
+        thinking: false,
         timeoutMs: SIDE_TIMEOUT_MS,
         attempts: SIDE_ATTEMPTS,
       },
@@ -274,8 +278,14 @@ export async function maybeRunDeskReply(
       : "";
 
     if (!cleanReply) {
+      console.warn("[room:desk] invalid_json", {
+        finishReason: result.finishReason,
+        len: result.content.length,
+        sample: result.content.slice(0, 120),
+      });
       const latest = loadRoomDesk(paths, config, now);
       latest.daily.llmFailures = (latest.daily.llmFailures ?? 0) + 1;
+      latest.lastFailureAt = now;
       latest.updatedAt = now;
       saveRoomDesk(paths, latest);
       return { ran: false, reason: "invalid_json" };
@@ -348,9 +358,14 @@ export async function maybeRunDeskReply(
     if (added.length > 0) emit({ type: "room", scope: "shelf", at: now });
     onChange();
     return { ran: true, entry };
-  } catch {
+  } catch (error) {
+    console.warn(
+      "[room:desk] llm_error",
+      error instanceof Error ? error.message : String(error),
+    );
     const latest = loadRoomDesk(paths, config, now);
     latest.daily.llmFailures = (latest.daily.llmFailures ?? 0) + 1;
+    latest.lastFailureAt = now;
     latest.updatedAt = now;
     saveRoomDesk(paths, latest);
     return { ran: false, reason: "llm_error" };

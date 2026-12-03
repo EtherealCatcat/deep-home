@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../src/config.js";
-import { callLLM, getLastLLMFailure, LLMError } from "../src/llm.js";
+import { callLLM, getLastLLMFailure, LLMError, resolveEffectiveMaxTokens, THINKING_MAX_TOKENS_CAP, THINKING_TOKEN_HEADROOM } from "../src/llm.js";
 import { providerSnapshot, resetProviderHealth } from "../src/provider.js";
 import { noteWake, resetWakeForTest } from "../src/wake.js";
 
@@ -226,5 +226,51 @@ describe("sleep interruption", () => {
     )) as LLMError;
     expect(blockedRate.kind).toBe("rate");
     expect(blockedRate.code).toBe("PROVIDER_RATE");
+  });
+});
+
+describe("thinking toggle & max_tokens headroom", () => {
+  it("caps effective max_tokens at THINKING_MAX_TOKENS_CAP when thinking is enabled", () => {
+    expect(resolveEffectiveMaxTokens(320, true)).toBe(320 + THINKING_TOKEN_HEADROOM);
+    expect(resolveEffectiveMaxTokens(7000, true)).toBe(THINKING_MAX_TOKENS_CAP);
+    expect(resolveEffectiveMaxTokens(320, false)).toBe(320);
+  });
+
+  it("handles thinking override and headroom for deepseek", async () => {
+    const cfg = structuredClone(config);
+    cfg.model.provider = "deepseek";
+    cfg.model.thinking = true;
+
+    const fetchMock = vi.fn(async () => completion("ok"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await callLLM(cfg, [{ role: "user", content: "hi" }], { maxTokens: 320 });
+    const bodyWithThinking = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    expect(bodyWithThinking.thinking).toBeUndefined();
+    expect(bodyWithThinking.max_tokens).toBe(320 + THINKING_TOKEN_HEADROOM);
+
+    await callLLM(cfg, [{ role: "user", content: "hi" }], { maxTokens: 320, thinking: false });
+    const bodyWithoutThinking = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as Record<string, unknown>;
+    expect(bodyWithoutThinking.thinking).toEqual({ type: "disabled" });
+    expect(bodyWithoutThinking.max_tokens).toBe(320);
+  });
+
+  it("applies headroom without sending body.thinking for non-deepseek providers", async () => {
+    const cfg = structuredClone(config);
+    cfg.model.provider = "openai";
+    cfg.model.thinking = true;
+
+    const fetchMock = vi.fn(async () => completion("ok"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await callLLM(cfg, [{ role: "user", content: "hi" }], { maxTokens: 320 });
+    const bodyWithThinking = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    expect("thinking" in bodyWithThinking).toBe(false);
+    expect(bodyWithThinking.max_tokens).toBe(320 + THINKING_TOKEN_HEADROOM);
+
+    await callLLM(cfg, [{ role: "user", content: "hi" }], { maxTokens: 320, thinking: false });
+    const bodyWithoutThinking = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as Record<string, unknown>;
+    expect("thinking" in bodyWithoutThinking).toBe(false);
+    expect(bodyWithoutThinking.max_tokens).toBe(320);
   });
 });

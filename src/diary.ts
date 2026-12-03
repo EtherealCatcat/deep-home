@@ -208,7 +208,7 @@ export async function writeDiary(target: DiaryTarget, ctx: DiaryContext): Promis
       messages,
       scene: "diary",
       maxSteps: 4,
-      maxTokens: config.behavior.maxOutputTokens,
+      maxTokens: Math.max(config.behavior.maxOutputTokens, 1600),
       toolContext,
       kind: "diary",
     });

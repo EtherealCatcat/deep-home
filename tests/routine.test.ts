@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG, ensureLayout, paths as makePaths, saveConfig } from "../src/config.js";
 import { loadLife, saveLife } from "../src/life.js";
+import { callLLM } from "../src/llm.js";
+import { MemoryStore } from "../src/memory.js";
 import { deriveLiveView } from "../src/room/engine.js";
 import { DEFAULT_ROOM_ENV } from "../src/room/types.js";
 import {
@@ -13,9 +15,15 @@ import {
 } from "../src/routine.js";
 import {
   applyRoutinePlanUpdates,
+  maybePlanRoutineWithLLM,
   shouldPlanRoutineWithLLM,
 } from "../src/routinePlanner.js";
 import type { MoodState } from "../src/types.js";
+
+vi.mock("../src/llm.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/llm.js")>();
+  return { ...actual, callLLM: vi.fn() };
+});
 
 const tempDirs: string[] = [];
 
@@ -366,5 +374,30 @@ describe("room alignment with routine", () => {
       routineSlot: { action: "listening", status: "听着旧唱片", detail: "" },
     });
     expect(["bed_curled", "window_gazing", "tank_watching"]).toContain(lowMood.posture);
+  });
+
+  it("disables thinking and uses maxTokens >= 480 in maybePlanRoutineWithLLM", async () => {
+    const p = createTempPaths();
+    const config = makeConfig({ wakeMin: 8 * 60, sleepMin: 23 * 60 });
+    const memory = new MemoryStore(p, config);
+    memory.ensure();
+    const morning = new Date("2026-12-05T10:00:00+08:00").getTime();
+    ensureDailyRoutine(p, config, morning);
+
+    vi.mocked(callLLM).mockResolvedValueOnce({
+      content: JSON.stringify({ note: "今天想看书", updates: [] }),
+      toolCalls: [],
+      model: "deepseek-flash",
+      usage: { prompt_tokens: 40, completion_tokens: 20 },
+    });
+
+    await maybePlanRoutineWithLLM(
+      { config, paths: p, memory, persona: "", agentBusy: false, providerOk: true, networkOk: true, onChange: () => undefined },
+      morning,
+    );
+
+    expect(callLLM).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(callLLM).mock.calls[0]?.[2]).toMatchObject({ thinking: false });
+    expect(vi.mocked(callLLM).mock.calls[0]?.[2]?.maxTokens).toBeGreaterThanOrEqual(480);
   });
 });

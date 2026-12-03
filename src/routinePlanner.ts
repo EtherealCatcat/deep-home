@@ -269,9 +269,10 @@ export async function maybePlanRoutineWithLLM(
       ],
       {
         model,
-        maxTokens: 360,
+        maxTokens: 480,
         temperature: 0.7,
         json: true,
+        thinking: false,
         timeoutMs: SIDE_TIMEOUT_MS,
         attempts: SIDE_ATTEMPTS,
       },

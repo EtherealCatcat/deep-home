@@ -118,6 +118,7 @@ export interface RoomDeskState {
     llmFailures?: number;
   };
   lastReplyAt: number;
+  lastFailureAt?: number;
   updatedAt: number;
 }
 
@@ -224,5 +225,6 @@ export const DEFAULT_ROOM_DESK: RoomDeskState = {
     llmFailures: 0,
   },
   lastReplyAt: 0,
+  lastFailureAt: 0,
   updatedAt: 0,
 };

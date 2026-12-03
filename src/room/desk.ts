@@ -138,6 +138,7 @@ export function normalizeRoomDesk(raw: Partial<RoomDeskState> | null | undefined
           llmFailures: 0,
         },
     lastReplyAt: typeof input.lastReplyAt === "number" && Number.isFinite(input.lastReplyAt) ? input.lastReplyAt : 0,
+    lastFailureAt: typeof input.lastFailureAt === "number" && Number.isFinite(input.lastFailureAt) ? input.lastFailureAt : 0,
     updatedAt: typeof input.updatedAt === "number" && Number.isFinite(input.updatedAt) ? input.updatedAt : 0,
   };
 }

@@ -49,6 +49,25 @@ export interface LLMOptions {
   force?: boolean;
   /** false 时不更新供应商健康状态（连接测试用）。 */
   recordHealth?: boolean;
+  /**
+   * 覆盖全局 thinking 开关：
+   * - 轻量结构化 JSON / 工具型 side-call 显式传 false，避免思考过程耗尽 max_tokens；
+   * - 省略时跟随 config.model.thinking。
+   */
+  thinking?: boolean;
+}
+
+/** 开启思考模式时为 reasoning_content 额外预留的 token 缓冲，避免挤占正文/JSON。 */
+export const THINKING_TOKEN_HEADROOM = 2048;
+export const THINKING_MAX_TOKENS_CAP = 8192;
+
+export function resolveEffectiveMaxTokens(
+  requested: number,
+  enableThinking: boolean,
+): number {
+  const base = Math.max(1, Math.floor(requested));
+  if (!enableThinking) return base;
+  return Math.min(THINKING_MAX_TOKENS_CAP, base + THINKING_TOKEN_HEADROOM);
 }
 
 /** 聊天回合：失败得快一点，把重试交给用户。 */
@@ -290,6 +309,10 @@ async function requestLLM(
     });
   }
   const model = options.model ?? config.model.model;
+  const enableThinking = options.thinking ?? config.model.thinking;
+  const requestedMaxTokens = options.maxTokens ?? config.behavior.maxOutputTokens;
+  const maxTokens = resolveEffectiveMaxTokens(requestedMaxTokens, enableThinking);
+
   const body: Record<string, unknown> = {
     model,
     messages: messages.map((m) => {
@@ -301,10 +324,10 @@ async function requestLLM(
       return out;
     }),
     temperature: options.temperature ?? config.model.temperature,
-    max_tokens: options.maxTokens ?? config.behavior.maxOutputTokens,
+    max_tokens: maxTokens,
     stream: false,
   };
-  if (config.model.provider === "deepseek" && !config.model.thinking) {
+  if (config.model.provider === "deepseek" && !enableThinking) {
     body.thinking = { type: "disabled" };
   }
   if (options.tools?.length) {
@@ -441,7 +464,12 @@ export async function callJSON<T>(
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    { ...options, json: true, temperature: 0.2 },
+    {
+      ...options,
+      json: true,
+      temperature: options.temperature ?? 0.2,
+      thinking: options.thinking ?? false,
+    },
   );
   return parseJSON<T>(result.content);
 }

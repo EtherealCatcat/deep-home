@@ -15,6 +15,7 @@ import {
   placeDeskNote,
 } from "../src/room/desk.js";
 import {
+  DESK_FAILURE_COOLDOWN_MS,
   DESK_INDOOR_PASSING_DELAY_MS,
   DESK_REPLY_MIN_DELAY_MS,
   maybeRunDeskReply,
@@ -547,6 +548,10 @@ describe("deskPromptSummary and outdoors anti-spoiler", () => {
       placedAt + 2000,
     );
     expect(res.ran).toBe(true);
+    expect(vi.mocked(callLLM).mock.calls[0]?.[2]).toMatchObject({
+      thinking: false,
+    });
+    expect(vi.mocked(callLLM).mock.calls[0]?.[2]?.maxTokens).toBeGreaterThanOrEqual(320);
 
     const summary = deskPromptSummary(p, config, {
       now: placedAt + 5000,
@@ -556,5 +561,51 @@ describe("deskPromptSummary and outdoors anti-spoiler", () => {
     expect(summary).toContain("喝掉了一半");
     expect(summary).toContain("汽水冰过了");
     expect(summary).toContain("喝了一半，好凉快！");
+  });
+
+  it("records lastFailureAt on invalid_json and cools down for DESK_FAILURE_COOLDOWN_MS before retrying", async () => {
+    const p = createTempPaths();
+    const config = makeReadyConfig();
+    placeDeskNote(p, config, "桌上放了一杯茶", placedAt);
+
+    vi.mocked(callLLM).mockResolvedValueOnce({
+      content: "",
+      toolCalls: [],
+      usage: { prompt_tokens: 100, completion_tokens: 160 },
+      model: "deepseek-flash",
+      finishReason: "length",
+    });
+
+    const failAt = placedAt + DESK_REPLY_MIN_DELAY_MS + 60_000;
+    const res = await maybeRunDeskReply(
+      {
+        config,
+        paths: p,
+        providerOk: true,
+        networkOk: true,
+        agentBusy: false,
+        emit: () => undefined,
+        onChange: () => undefined,
+      },
+      failAt,
+    );
+    expect(res).toEqual({ ran: false, reason: "invalid_json" });
+
+    const deskAfterFail = loadRoomDesk(p, config, failAt);
+    expect(deskAfterFail.lastFailureAt).toBe(failAt);
+    expect(deskAfterFail.daily.llmFailures).toBe(1);
+
+    const guardBase = {
+      config,
+      desk: deskAfterFail,
+      rhythmPhase: "awake" as const,
+      policy: { allowSideCalls: true, isPeak: false, budgetState: "ok" as const },
+      providerOk: true,
+      networkOk: true,
+      agentBusy: false,
+    };
+
+    expect(shouldRunDeskReply(guardBase, failAt + 5 * 60_000)).toBe(false);
+    expect(shouldRunDeskReply(guardBase, failAt + DESK_FAILURE_COOLDOWN_MS + 1000)).toBe(true);
   });
 });

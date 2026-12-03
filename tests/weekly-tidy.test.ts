@@ -105,6 +105,7 @@ describe("weekly topic & notes tidy", () => {
     expect(first.code).toBe("ok");
     expect(first.tidiedTopics).toBe(1);
     expect(callLLM).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(callLLM).mock.calls[0]?.[2]?.thinking).not.toBe(false);
 
     vi.mocked(callLLM).mockClear();
     const second = await runWeeklyTidy(
