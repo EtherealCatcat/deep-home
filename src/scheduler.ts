@@ -12,6 +12,7 @@ import { loadMood } from "./mood.js";
 import { dueReminders, markReminderDone } from "./care.js";
 import { diaryTarget, diaryTargetForDay, ensureDiarySlot, writeDiary } from "./diary.js";
 import { consolidateMemory, hasInbox } from "./consolidate.js";
+import { runWeeklyTidy, shouldRunAutoWeeklyTidy } from "./weeklyTidy.js";
 import { lastAssistantMessageAt, lastOwnerMessageAt, todayProactiveCount } from "./chat.js";
 import { formatClock, humanGap, zonedParts } from "./time.js";
 import { appendTimeline } from "./timeline.js";
@@ -231,6 +232,25 @@ export class Scheduler {
 
     // 到点的熔断顺手探一下，通了下一轮就恢复。
     await this.maybeProbeProvider(now);
+
+    // 周末闲时话题与笔记整理：独立低频 side-call，异常静默隔离，不占用 own time
+    if (
+      !pending &&
+      providerOk &&
+      shouldRunAutoWeeklyTidy(
+        { config, paths, memory: this.ctx.memory, schedule, policy, agentBusy: agent.busy },
+        now,
+      )
+    ) {
+      try {
+        await runWeeklyTidy(
+          { config, paths, memory: this.ctx.memory, emit, onChange },
+          { trigger: "auto", now },
+        );
+      } catch {
+        // 异常静默记录在 weekly-tidy.json，不阻塞主调度
+      }
+    }
 
     // 房间书桌异步回条：独立低频 side-call，异常完全静默隔离，不影响主调度。
     try {

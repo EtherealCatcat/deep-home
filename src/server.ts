@@ -25,6 +25,7 @@ import { listDiaries, readDiary } from "./diaryStore.js";
 import { diarySlotSnapshot, diaryTarget, diaryTargetForDay, writeDiary } from "./diary.js";
 import { getSchedule, isQuietHours, lastSleepAtBefore, logicalDayKey, logicalDayRange, nextWakeAt, validateLifeConfig } from "./schedule.js";
 import { consolidateMemory, hasInbox, readConsolidateState } from "./consolidate.js";
+import { runWeeklyTidy } from "./weeklyTidy.js";
 import { appendTimeline, readTimelineBetween, readTimelineForDisplay } from "./timeline.js";
 import { loadDeferred, loadLife, saveLife } from "./life.js";
 import { todayUsage } from "./usage.js";
@@ -409,6 +410,20 @@ app.put("/api/memory", async (request, reply) => {
     return { ok: true };
   }
   return reply.code(400).send({ error: "不认识这份记忆。" });
+});
+
+app.post("/api/memory/tidy", async () => {
+  if (agent.busy) {
+    return {
+      ok: false,
+      code: "busy",
+      mergedCount: 0,
+      tidiedTopics: 0,
+      tidiedNotes: 0,
+      detail: "她正在说话，稍后再整理。",
+    };
+  }
+  return runWeeklyTidy({ config, paths: p, memory, emit, onChange }, { trigger: "manual" });
 });
 
 app.get("/api/persona", async () => ({ persona, defaultPersona: DEFAULT_PERSONA }));

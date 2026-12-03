@@ -582,6 +582,15 @@ export interface ConsolidateOutcome {
   detail?: string;
 }
 
+export interface TidyResult {
+  ok: boolean;
+  code: "ok" | "nothing-to-tidy" | "cooldown" | "busy" | "model-error";
+  mergedCount: number;
+  tidiedTopics: number;
+  tidiedNotes: number;
+  detail?: string;
+}
+
 export interface ConsolidateFailureState {
   at: number;
   code: ConsolidateCode;

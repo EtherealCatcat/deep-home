@@ -19,6 +19,7 @@ import type {
   SettingsPayload,
   Sticker,
   Status,
+  TidyResult,
   TimelineEvent,
 } from "./types";
 
@@ -160,6 +161,7 @@ export const api = {
   retry: () => request<{ ok: boolean; count: number }>("/api/retry", { method: "POST" }),
   debug: () => request<DebugPayload>("/api/debug"),
   consolidate: () => request<ConsolidateOutcome>("/api/debug/consolidate", { method: "POST" }),
+  tidyMemory: () => request<TidyResult>("/api/memory/tidy", { method: "POST" }),
   backfillMilestones: () =>
     request<{ ok: boolean; added: number }>("/api/relationship/backfill", { method: "POST" }),
   reaction: (text: string) =>

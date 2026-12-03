@@ -32,6 +32,7 @@ export function MemoryView({ showToast }: { showToast: (text: string, kind?: "in
   const [saving, setSaving] = useState(false);
   const [newTopic, setNewTopic] = useState("");
   const [creating, setCreating] = useState(false);
+  const [tidying, setTidying] = useState(false);
 
   async function load(targetTopic: string | null = topic, targetTab: MemoryTab = tab) {
     try {
@@ -39,7 +40,12 @@ export function MemoryView({ showToast }: { showToast: (text: string, kind?: "in
       setSnapshot(data);
       if (targetTopic) {
         const found = data.topics.find((item) => item.title === targetTopic);
-        setContent(found?.content ?? "");
+        if (found) {
+          setContent(found.content);
+        } else {
+          setTopic(null);
+          setContent(data[targetTab] ?? "");
+        }
       } else {
         setContent(data[targetTab] ?? "");
       }
@@ -115,6 +121,26 @@ export function MemoryView({ showToast }: { showToast: (text: string, kind?: "in
     }
   }
 
+  async function handleTidy() {
+    if (tidying) return;
+    setTidying(true);
+    try {
+      const res = await api.tidyMemory();
+      if (res.code === "ok") {
+        showToast(res.detail || "整理完成（旧版本已备份/归档）。");
+        await load();
+      } else if (res.code === "nothing-to-tidy" || res.code === "cooldown") {
+        showToast("话题和笔记目前都很整齐，暂时不需要再整理。");
+      } else {
+        showToast(res.detail || "整理话题失败。", "error");
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "整理话题失败。", "error");
+    } finally {
+      setTidying(false);
+    }
+  }
+
   if (!snapshot) {
     return (
       <div className="mx-auto w-full max-w-6xl px-5 py-7 sm:px-8">
@@ -133,6 +159,15 @@ export function MemoryView({ showToast }: { showToast: (text: string, kind?: "in
         action={
           <div className="flex items-center gap-2">
             {dirty ? <Badge tone="coral">未保存</Badge> : <Badge tone="sea"><Check className="h-2.5 w-2.5" /> 已同步</Badge>}
+            <button
+              type="button"
+              onClick={() => void handleTidy()}
+              disabled={tidying || saving}
+              className="btn-ghost"
+            >
+              {tidying ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              整理话题
+            </button>
             <button type="button" onClick={() => void save()} disabled={saving || !dirty} className="btn-primary">
               {saving ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
               保存

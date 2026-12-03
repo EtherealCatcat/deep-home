@@ -129,7 +129,7 @@ async function runConsolidate(day: string, ctx: ConsolidateContext): Promise<Con
     "只输出 JSON：{\"owner\":\"...\",\"me\":\"...\",\"we\":\"...\",\"topics\":[{\"title\":\"...\",\"summary\":\"...\"}],\"relationship\":{\"trust\":0.5,\"intimacy\":0.5,\"note\":\"...\"}}。",
     "规则：保留仍然有效的事实；合并重复；删掉过期和互相矛盾的旧条目；每条尽量带日期；不确定的标「待确认」；不要编造没有出现过的信息。",
     "三份记忆加起来不超过 6000 字。owner 用「## 基本信息 / 喜好 / 雷区 / 重要日期 / 正在发生的事 / 答应过的事」小节；me 用「## 我喜欢 / 我不喜欢 / 我的习惯 / 最近在想」；we 用「## 一起经历过 / 约定」。",
-    "topics 只列这次需要新增或更新的话题，每条 summary 一句话。relationship.trust / intimacy 是这次要加的分（-2 到 2），note 是一句关系变化。",
+    "topics 只列这次需要新增或更新的话题，每条 summary 一句话。优先复用「现有话题」里已有的标题，不要为同一件事另起近义新标题。relationship.trust / intimacy 是这次要加的分（-2 到 2），note 是一句关系变化。",
   ].join("\n");
 
   const user = [

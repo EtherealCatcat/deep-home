@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "./types.js";
 import type { Paths } from "./config.js";
@@ -108,12 +109,26 @@ export class MemoryStore {
   }
 
   appendTopic(title: string, text: string, date = logicalDayKey(this.config, Date.now())): void {
+    const clean = text.trim();
+    if (!clean) return;
     const file = this.topicFile(title);
     const existing = readText(file);
     const heading = `## ${date} · ${title}`;
-    const entry = `- ${text.trim()}`;
+    const entry = `- ${clean}`;
     if (!existing) {
       writeText(file, `# ${title}\n\n${heading}\n\n${entry}\n`);
+      return;
+    }
+    const normClean = clean.replace(/\s+/g, " ");
+    const existingEntries = existing
+      .split("\n")
+      .filter((line) => line.trimStart().startsWith("- "))
+      .map((line) => line.trimStart().slice(2).replace(/\s+/g, " ").trim());
+    if (
+      existingEntries.some(
+        (item) => item === normClean || (normClean.length >= 6 && item.includes(normClean)),
+      )
+    ) {
       return;
     }
     if (existing.includes(heading)) {
@@ -121,6 +136,27 @@ export class MemoryStore {
     } else {
       writeText(file, `${existing.trim()}\n\n${heading}\n\n${entry}\n`);
     }
+  }
+
+  writeTopic(title: string, content: string): void {
+    const file = this.topicFile(title);
+    const safeTitle = title.replace(/[\\/:*?"<>|]/g, "-");
+    if (readText(file)) backupFile(this.p, file, `topic-${safeTitle}`);
+    writeText(file, content.trim() + "\n");
+  }
+
+  archiveTopic(title: string, day: string): void {
+    const src = this.topicFile(title);
+    if (!fs.existsSync(src)) return;
+    const safeTitle = title.replace(/[\\/:*?"<>|]/g, "-");
+    backupFile(this.p, src, `topic-${safeTitle}`);
+    const archivedDir = path.join(this.p.topics, "archived");
+    ensureDir(archivedDir);
+    let dest = path.join(archivedDir, `${day}-${safeTitle}.md`);
+    if (fs.existsSync(dest)) {
+      dest = path.join(archivedDir, `${day}-${safeTitle}-${Date.now()}.md`);
+    }
+    fs.renameSync(src, dest);
   }
 
   appendInbox(text: string, about: "owner" | "me" | "we" | "topic" = "owner", topic?: string): void {
