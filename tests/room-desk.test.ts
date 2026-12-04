@@ -608,4 +608,52 @@ describe("deskPromptSummary and outdoors anti-spoiler", () => {
     expect(shouldRunDeskReply(guardBase, failAt + 5 * 60_000)).toBe(false);
     expect(shouldRunDeskReply(guardBase, failAt + DESK_FAILURE_COOLDOWN_MS + 1000)).toBe(true);
   });
+
+  it("transitions multiple waiting items and notes to noticed/replied even when config.model.thinking is true", async () => {
+    const p = createTempPaths();
+    const config = makeReadyConfig();
+    config.model.thinking = true;
+
+    const { item: item1 } = placeDeskItem(p, config, "orange_soda", placedAt);
+    const { item: item2 } = placeDeskItem(p, config, "warm_tea", placedAt + 200);
+    placeDeskNote(p, config, "桌上有橘子汽水", placedAt + 400);
+    placeDeskNote(p, config, "还有热茶", placedAt + 600);
+
+    vi.mocked(callLLM).mockResolvedValueOnce({
+      content: JSON.stringify({
+        reply: "两杯都收到啦，先喝一口橘子汽水！",
+        itemOutcomes: {
+          [item1.id]: "喝掉了一半",
+          [item2.id]: "收在桌角",
+        },
+      }),
+      toolCalls: [],
+      usage: { prompt_tokens: 140, completion_tokens: 45 },
+      model: "deepseek-flash",
+      finishReason: "stop",
+    });
+
+    const runAt = placedAt + DESK_REPLY_MIN_DELAY_MS + 60_000;
+    const res = await maybeRunDeskReply(
+      {
+        config,
+        paths: p,
+        providerOk: true,
+        networkOk: true,
+        agentBusy: false,
+        emit: () => undefined,
+        onChange: () => undefined,
+      },
+      runAt,
+    );
+
+    expect(res.ran).toBe(true);
+    expect(res.entry?.replyText).toBe("两杯都收到啦，先喝一口橘子汽水！");
+    expect(vi.mocked(callLLM).mock.calls[0]?.[2]).toMatchObject({ thinking: false });
+
+    const desk = loadRoomDesk(p, config, runAt);
+    expect(desk.items.every((i) => i.status === "noticed")).toBe(true);
+    expect(desk.notes.every((n) => n.status === "replied")).toBe(true);
+    expect(desk.replies).toHaveLength(1);
+  });
 });
